@@ -42,7 +42,6 @@ class Worker:
                     continue
                 delay = self.poll_seconds
             except Exception:
-                # Never let the worker die silently while the daemon keeps serving.
                 log.exception("worker error; retrying in %ss", ERROR_BACKOFF_SECONDS)
                 delay = ERROR_BACKOFF_SECONDS
             try:
@@ -56,7 +55,6 @@ class Worker:
         stopping = asyncio.create_task(stop.wait())
         await asyncio.wait({handling, stopping}, return_when=asyncio.FIRST_COMPLETED)
         if not handling.done():
-            # Shutting down: give the handler half a lease to finish, then hand the job back.
             grace = self.service.cfg.daemon.lease_seconds / 2
             await asyncio.wait({handling}, timeout=grace)
             if not handling.done():

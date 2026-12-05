@@ -7,8 +7,6 @@ from rem.redact import redact
 
 _QUOTE_MARKS = " \t\n\"'`“”‘’«»"
 MIN_QUOTE_WORD_CHARS = 2
-# Words that don't tie a sentence to a fact: function words, answers, and the verbs facts are
-# phrased with ("Prefers X", "Uses Y"), so overlap means the fact's actual subject.
 _STOPWORDS = frozenset("""
 a an and are as at be been but by can do does for from got had has have he her here him his how i if im in
 into is it its just me my no not of off ok okay on or our out she so than that the their them then there
@@ -53,7 +51,7 @@ def decide(
     if target.status == Status.UNVERIFIED and trust.status == Status.VERIFIED:
         return Action.CORROBORATE
     if target.corroborated_by == job_key:
-        return Action.CORROBORATE  # replay of this job's own corroboration
+        return Action.CORROBORATE
     return Action.SKIP
 
 
@@ -79,8 +77,6 @@ def _sentences(text: str) -> list[str]:
     return [p for p in re.split(r"\n+|[.!?;]+(?=\s|$)", text) if p.strip()]
 
 
-# Negation flips a fact without changing its key words ("Never uses tabs" / "yes, tabs"), so the
-# check compares it separately. A leading "no" is an answer ("no, tabs"), not a negation.
 _NEGATION = re.compile(r"\b(?:not|never|without|nor|none|nothing|cannot|no longer)\b|n't\b|\b(?:dont|doesnt|isnt|wont|cant)\b"
                        r"|(?<=\w)\W+no\b")
 
@@ -98,7 +94,6 @@ def sentence_supports(sentence: str, fact: str, *, strict: bool = True) -> bool:
     need = 1 if not strict or len(want) <= 2 else len(want) // 2 + 1
     if not want or shared < need:
         return False
-    # strict: the sentence and the fact agree on negation; otherwise a negated fact needs a negated sentence
     return negated(sentence) == negated(fact) if strict else negated(sentence) or not negated(fact)
 
 
@@ -117,11 +112,9 @@ def quote_in_user_turns(quote: str, user_texts: list[str], fact: str) -> bool:
     must name the fact (sentence_supports). A bare "yes" never does: what it agrees to is set by the
     assistant's question, which the agent wrote.
     """
-    # sentences are split at their end punctuation, so a quote ending "…that." is matched without it
     q = _norm(quote.strip(_QUOTE_MARKS + ".!?;,"))
     if sum(ch.isalnum() for ch in q) < MIN_QUOTE_WORD_CHARS:
         return False
     pattern = re.compile(r"(?<!\w)" + re.escape(q) + r"(?!\w)")
-    # turns are stored redacted already; the prompt redacts again, so accept a quote of either form
     return any(pattern.search(_norm(sent)) and sentence_supports(sent, fact)
                for t in user_texts for form in (t, redact(t)) for sent in _sentences(form))

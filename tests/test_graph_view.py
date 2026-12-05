@@ -110,7 +110,6 @@ def test_build_view_does_not_mutate_snapshot():
     before = copy.deepcopy(s)
     v = view(s)
     assert s == before
-    # the output holds no references into the input
     for m in all_members(v):
         m["aliases"].append("x")
     assert s == before
@@ -316,7 +315,6 @@ def test_filtered_out_relation_between_kept_entities_is_dropped():
         for n in entity_nodes(v):
             assert n["relations"] == [] and n["n_relations"] == 0
             assert all(m["relations"] == [] for m in n["members"])
-    # sanity: with both relations in view, both are drawn
     assert {e["id"] for e in view(s, project=2)["edges"]} == {"rel:rp", "rel:rs"}
 
 

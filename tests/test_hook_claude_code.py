@@ -84,7 +84,6 @@ def spooled(cfg):
     return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
 
 
-# --- handle_hook: capture -------------------------------------------------------------
 
 def test_user_prompt_submit_ingests_held_user_turn(hcfg, starts):
     from rem.adapters.claude_code import handle_hook
@@ -174,7 +173,6 @@ def test_redaction_before_client_and_spool(hcfg, starts):
     assert KEY not in raw and "[REDACTED:anthropic_key]" in raw
 
 
-# --- handle_hook: daemon down / slow ----------------------------------------------------
 
 def test_capture_with_daemon_down_spools_and_starts_once(hcfg, starts):
     from rem.adapters.claude_code import handle_hook
@@ -246,7 +244,6 @@ def test_sibling_of_excluded_dir_is_not_excluded(hcfg, starts, tmp_path):
     assert len(f.calls) == 1
 
 
-# --- main() ------------------------------------------------------------------------------
 
 @pytest.fixture
 def hook_env(tmp_path, monkeypatch, starts):
@@ -301,7 +298,6 @@ def test_main_bad_config_is_silent(tmp_path, monkeypatch):
     assert out.getvalue() == ""
 
 
-# --- subprocess: the real `rem hook claude-code` -----------------------------------------
 
 def run_hook(env, body: str):
     return subprocess.run([sys.executable, "-m", "rem", "hook", "claude-code"], input=body.encode(), env=env,
@@ -314,9 +310,9 @@ def test_subprocess_capture_daemon_down_is_silent_spools_and_starts(daemon_env):
     r = run_hook(daemon_env.env, json.dumps(payload("UserPromptSubmit", prompt="hi", prompt_id="p1")))
     assert (r.returncode, r.stdout, r.stderr) == (0, b"", b"")
     spool = daemon_env.root / "spool"
-    assert spool.is_dir()  # only the hook creates it
+    assert spool.is_dir()
     deadline = time.time() + 15
-    while True:  # the hook started the daemon, which drains the spooled turn cleanly
+    while True:
         try:
             RemClient(daemon_env.sock, timeout=2).status()
             if not list(spool.glob("*.json")):
@@ -367,7 +363,6 @@ def test_hook_imports_are_light():
     assert r.stdout.strip() == "[]"
 
 
-# --- fix round 1 ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("sid", [None, "", 123])
 @pytest.mark.parametrize("p", [payload("UserPromptSubmit", prompt="hi", prompt_id="p1"),
@@ -413,8 +408,6 @@ def test_subprocess_broken_stdout_pipe_is_silent(tmp_path):
         "from rem.adapters import claude_code\n"
         "class F:\n"
         "    def __init__(self, *a, **k): pass\n"
-        # small enough to sit in the stdout buffer: without the fix the shutdown flush prints
-        # "Exception ignored ... BrokenPipeError" and the process exits 120
         "    def context(self, cwd, max_chars): return 'x' * 100\n"
         "claude_code.RemClient = F\n"
         "sys.exit(claude_code.main())\n"
@@ -422,7 +415,7 @@ def test_subprocess_broken_stdout_pipe_is_silent(tmp_path):
     env = {**os.environ, "REM_HOME": str(tmp_path / "data"), "REM_CONFIG": str(tmp_path / "none.toml"),
            "REM_SOCKET": "/tmp/rem-hook-test-nonexistent.sock"}
     r_fd, w_fd = os.pipe()
-    os.close(r_fd)  # nobody reads: the hook's write hits EPIPE
+    os.close(r_fd)
     try:
         r = subprocess.run([sys.executable, "-c", code], input=json.dumps(payload("SessionStart")).encode(),
                            stdout=w_fd, stderr=subprocess.PIPE, env=env, timeout=30)
@@ -432,7 +425,6 @@ def test_subprocess_broken_stdout_pipe_is_silent(tmp_path):
     assert "BrokenPipeError" in (tmp_path / "data" / "hook.log").read_text()
 
 
-# --- final fix wave ---------------------------------------------------------------------------
 
 def test_first_hook_log_under_umask_022_is_private(hook_env):
     import os
@@ -462,7 +454,7 @@ def test_full_spool_is_logged_by_class_only(hook_env, monkeypatch, starts):
     (line,) = (hook_env / "hook.log").read_text().splitlines()
     assert line.endswith(" UserPromptSubmit SpoolFull: hook failed")
     assert not list((hook_env / "spool").glob("*.json"))
-    assert len(starts) == 1  # the daemon is still started (subject to its backoff)
+    assert len(starts) == 1
 
 
 def test_second_stop_for_same_prompt_is_a_new_turn_unless_identical(hcfg, starts):
@@ -536,7 +528,7 @@ def test_capture_spools_on_other_daemon_errors_without_starting(hcfg, starts):
     p = payload("UserPromptSubmit", prompt="hi", prompt_id="p1")
     assert handle_hook(p, hcfg, client_factory=Fake(RemError("rem daemon error (HTTP 500)"))) == ""
     assert [b["turns"] for b in spooled(hcfg)] == [[{"role": "user", "content": "hi", "message_id": "cc:p1:user"}]]
-    assert starts == []  # the daemon answered: it is up
+    assert starts == []
 
 
 def test_capture_rejected_as_invalid_is_not_spooled(hcfg, starts):

@@ -6,7 +6,6 @@ The payload of each point is the canonical memory record; the vector is its embe
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-# Scalar = equality, list = match any; keys are ANDed. None matches a null/missing field.
 Filters = dict[str, str | int | None | list[str | int]]
 
 

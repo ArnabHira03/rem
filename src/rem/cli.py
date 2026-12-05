@@ -72,7 +72,6 @@ def _parser() -> argparse.ArgumentParser:
     i = cmd("install-service", "install the systemd user service")
     i.add_argument("--enable", action="store_true", help="also enable and start it now")
 
-    # listed for --help only: main() dispatches `rem hook ...` before argparse
     h = cmd("hook", "handle an agent hook event read from stdin (installed by `rem install`)")
     h.add_argument("agent", choices=["claude-code"])
 
@@ -147,7 +146,7 @@ def _eval(args, cfg) -> int:
 
     try:
         llm = create_llm(cfg.llm)
-    except (RemoteLLMNotAllowed, LLMError) as e:  # remote not allowed, or no API key
+    except (RemoteLLMNotAllowed, LLMError) as e:
         print(f"rem: {e}", file=sys.stderr)
         return 3
     if llm is None:
@@ -155,7 +154,7 @@ def _eval(args, cfg) -> int:
         return 3
     try:
         cases = load_cases(args.dataset or DEFAULT_DATASET)
-    except (OSError, ValueError) as e:  # JSONDecodeError is a ValueError
+    except (OSError, ValueError) as e:
         print(f"rem: cannot read dataset: {e}", file=sys.stderr)
         return 2
     if args.limit is not None:
@@ -193,7 +192,6 @@ def _install(args) -> int:
     path = ic.settings_path(args.project, Path.cwd())
     scope = "local" if args.project else "user"
     mcp_cwd = project_root(Path.cwd()) if args.project else Path.cwd()
-    # looked up here, at call time, so tests can fake both
     mcp = {"which": ic.shutil.which, "run": ic.subprocess.run, "dry_run": args.dry_run}
     if args.uninstall:
         print(ic.uninstall(path, dry_run=args.dry_run))
@@ -216,7 +214,7 @@ def _status(args, cfg) -> int:
 
     from rem.spool import spool_count
 
-    hooks = ",".join(installed_where()) or "none"  # local checks: work with the daemon down
+    hooks = ",".join(installed_where()) or "none"
     spooled = spool_count(cfg.data_dir)
     try:
         st = RemClient(cfg.socket_path, timeout=5).status()
@@ -259,9 +257,9 @@ def _stop(cfg) -> int:
 def main(argv: list[str] | None = None) -> int:
     args_in = sys.argv[1:] if argv is None else argv
     rest = list(args_in)
-    while rest[:1] == ["--json"]:  # `rem --json hook ...` is still a hook
+    while rest[:1] == ["--json"]:
         rest.pop(0)
-    if rest[:1] == ["hook"]:  # before argparse/config/daemon: a hook must never fail, print or block
+    if rest[:1] == ["hook"]:
         from rem.adapters import claude_code
 
         return claude_code.main() if rest[1:] == ["claude-code"] else claude_code.bad_args()
@@ -270,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as e:
         return int(e.code or 0)
-    if args.cmd == "install":  # edits Claude Code settings only: works even with a broken rem config
+    if args.cmd == "install":
         try:
             return _install(args)
         except (RemError, OSError, RuntimeError) as e:
@@ -282,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rem: {e}", file=sys.stderr)
         return 3 if args.cmd in ("daemon", "mcp") else 2
 
-    if args.cmd == "mcp":  # stdout carries JSON-RPC only from here on
+    if args.cmd == "mcp":
         from rem.mcp.tools import run_mcp
 
         return run_mcp(cfg)
@@ -342,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
                 from rem.client import ensure_daemon
 
                 client = ensure_daemon(cfg)
-                client.graph(Path.cwd())  # fail fast if the daemon doesn't answer
+                client.graph(Path.cwd())
                 from rem.graph import window
 
                 try:

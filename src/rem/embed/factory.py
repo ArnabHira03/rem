@@ -8,7 +8,7 @@ def create_embedder(cfg: EmbedderConfig) -> Embedder:
     if cfg.provider == "hashing":
         _, _, dims = cfg.model.partition("-")
         return HashingEmbedder(int(dims) if dims.isdigit() else 64)
-    from rem.embed.fastembed import FastEmbedEmbedder  # heavy import, only when used
+    from rem.embed.fastembed import FastEmbedEmbedder
 
     return FastEmbedEmbedder(cfg.model, cfg.cache_dir or DEFAULT_CACHE_DIR)
 
@@ -16,6 +16,6 @@ def create_embedder(cfg: EmbedderConfig) -> Embedder:
 def create_sparse_embedder(cfg: EmbedderConfig) -> SparseEmbedder:
     if cfg.provider == "hashing":
         return HashingBM25()
-    from rem.embed.sparse import FastEmbedBM25  # heavy import, only when used
+    from rem.embed.sparse import FastEmbedBM25
 
     return FastEmbedBM25(cfg.cache_dir or DEFAULT_CACHE_DIR)

@@ -5,15 +5,21 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
 from rem.config import RemConfig, ensure_private_dir
 from rem.errors import MemoryNotFound, RemError
+from rem.ids import canonical_job_id, canonical_memory_id
 
 
 class DaemonUnavailable(RemError):
     """The daemon is not running or could not be reached."""
+
+
+def _seg(value) -> str:
+    return quote(str(value), safe="")
 
 
 class RemClient:
@@ -82,27 +88,34 @@ class RemClient:
         return self._call("GET", "/jobs", params={k: v for k, v in params.items() if v is not None})
 
     def job(self, id: int) -> dict:
-        return self._call("GET", f"/jobs/{id}", ref=id)
+        id = canonical_job_id(id)
+        return self._call("GET", f"/jobs/{_seg(id)}", ref=id)
 
     def get(self, id) -> dict:
-        return self._call("GET", f"/memories/{id}", ref=id)
+        id = canonical_memory_id(id)
+        return self._call("GET", f"/memories/{_seg(id)}", ref=id)
 
     def update(self, id, text, actor="cli", unverify=False) -> dict:
-        return self._call("PATCH", f"/memories/{id}", ref=id,
+        id = canonical_memory_id(id)
+        return self._call("PATCH", f"/memories/{_seg(id)}", ref=id,
                           json={"text": text, "actor": actor, "unverify": unverify})
 
     def delete(self, id, actor="cli") -> None:
-        return self._call("DELETE", f"/memories/{id}", ref=id, params={"actor": actor})
+        id = canonical_memory_id(id)
+        return self._call("DELETE", f"/memories/{_seg(id)}", ref=id, params={"actor": actor})
 
     def confirm(self, id, actor="cli") -> dict:
-        return self._call("POST", f"/memories/{id}/confirm", ref=id, json={"actor": actor})
+        id = canonical_memory_id(id)
+        return self._call("POST", f"/memories/{_seg(id)}/confirm", ref=id, json={"actor": actor})
 
     def request_confirmation(self, id, actor="mcp", cwd=None) -> dict:
-        return self._call("POST", f"/memories/{id}/request-confirmation", ref=id,
+        id = canonical_memory_id(id)
+        return self._call("POST", f"/memories/{_seg(id)}/request-confirmation", ref=id,
                           json={"actor": actor, "cwd": str(cwd) if cwd else None})
 
     def history(self, id) -> list[dict]:
-        return self._call("GET", f"/memories/{id}/history", ref=id)
+        id = canonical_memory_id(id)
+        return self._call("GET", f"/memories/{_seg(id)}/history", ref=id)
 
     def ingest(self, source, session_id, cwd, turns: list[dict], enqueue: bool = True) -> dict:
         return self._call("POST", "/ingest", json={
@@ -113,7 +126,6 @@ class RemClient:
         return self._call("POST", "/jobs/retry")["requeued"]
 
     def reembed(self, model: str) -> dict:
-        # one store-thread call that can run for minutes (a model download plus every memory): no client timeout
         return self._call("POST", "/reembed", json={"model": model}, timeout=None)
 
     def reembed_status(self) -> dict | None:
@@ -132,7 +144,6 @@ def _log_tail(path: Path, lines: int = 20) -> str:
 
 def _spawn_daemon(cfg: RemConfig) -> subprocess.Popen:
     ensure_private_dir(cfg.data_dir)
-    # daemon.log carries job-failure text: create it 0600 here, before the daemon sets its umask
     fd = os.open(cfg.log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a") as log, open(os.devnull) as devnull:
         return subprocess.Popen(
@@ -152,7 +163,7 @@ def start_daemon_background(cfg: RemConfig) -> bool:
     """
     stamp = cfg.data_dir / "daemon-start.stamp"
     try:
-        if 0 <= time.time() - stamp.stat().st_mtime < START_BACKOFF_SECONDS:  # a future stamp (clock stepped back) doesn't block
+        if 0 <= time.time() - stamp.stat().st_mtime < START_BACKOFF_SECONDS:
             return False
     except FileNotFoundError:
         pass
@@ -182,7 +193,7 @@ def ensure_daemon(cfg: RemConfig) -> RemClient:
         except DaemonUnavailable:
             pass
         code = proc.poll()
-        if code not in (None, 2):  # 2 = another starter won the race; keep waiting for it
+        if code not in (None, 2):
             raise DaemonUnavailable("rem daemon failed to start:\n" + _log_tail(cfg.log_path))
         time.sleep(0.1)
     if proc.poll() is None:

@@ -9,7 +9,7 @@ from rem.errors import EmbedderUnavailableError
 from rem.storage.vector.base import SparseVector
 
 BM25_MODEL = "Qdrant/bm25"
-HASH_SPACE = 2**20  # term index space for HashingBM25
+HASH_SPACE = 2**20
 
 
 class SparseEmbedder(ABC):
@@ -24,7 +24,7 @@ class FastEmbedBM25(SparseEmbedder):
     """BM25 term weights from fastembed's Qdrant/bm25 model (downloaded once into cache_dir)."""
 
     def __init__(self, cache_dir: Path):
-        from fastembed import SparseTextEmbedding  # heavy import, only when used
+        from fastembed import SparseTextEmbedding
 
         try:
             self._model = SparseTextEmbedding(model_name=BM25_MODEL, cache_dir=str(cache_dir))

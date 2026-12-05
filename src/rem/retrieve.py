@@ -6,13 +6,13 @@ from datetime import datetime
 from rem.entities import ENTITY_BOOST
 from rem.models import MemoryRecord, Scope, SearchResult, Status
 
-T_BASE = 0.30  # global, system and current-project memories
-T_OTHER = 0.55  # memories from other projects must match more strongly
+T_BASE = 0.30
+T_OTHER = 0.55
 BOOST_CURRENT = 0.15
 PENALTY_OTHER = 0.05
 PENALTY_UNVERIFIED = 0.05
 RECENCY_MAX = 0.02
-KEYWORD_BOOST = 0.10  # added to the dense score, times the memory's BM25 score normalized to the best hit
+KEYWORD_BOOST = 0.10
 
 
 def overfetch(limit: int) -> int:

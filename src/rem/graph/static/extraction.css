@@ -1,13 +1,10 @@
-/* rem graph window — the Extraction tab, in the Sphere's dark navy. All of the Extraction tab's colour lives here;
- * graph.js only sets class names. Colour never carries meaning alone: every status also has an icon and a word. */
 #ext {
   --bg: #05070e; --side: #0a0e19; --card: #0e1321; --card-hi: #131a2c; --line: #1f2740;
   --text: #dbe2f1; --bright: #eef2fb; --muted: #7f8bab; --link: #9cc0ff;
   --saved: #84c98c; --confirmed: #6fb2dc; --warn: #d9bd68; --bad: #df8a8f; --skip: #8790a6;
   flex: 1; min-height: 0; display: flex;
-  background: var(--bg); color: var(--text); color-scheme: dark;   /* dark scrollbars and form controls */
+  background: var(--bg); color: var(--text); color-scheme: dark;
 }
-/* graph.css's black selection and focus ring would vanish on navy */
 #ext ::selection { background: #3b5288; color: #ffffff; }
 #ext :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 #ext button, #ext summary { font: inherit; }
@@ -29,7 +26,6 @@
 #ext .kv dt { color: var(--muted); }
 #ext .kv dd { margin: 0; min-width: 0; word-break: break-word; }
 
-/* ---------- run list (left) ---------- */
 #runs {
   width: 300px; flex: none; overflow-y: auto; padding: 4px 0 10px;
   background: var(--side); border-right: 1px solid var(--line);
@@ -62,7 +58,6 @@
 }
 #load-more:hover { background: var(--card-hi); }
 
-/* ---------- run view (right) ---------- */
 #run { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 26px 40px; }
 #run-body { max-width: 860px; }
 .run-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -91,7 +86,6 @@
   text-transform: uppercase; color: var(--muted);
 }
 
-/* a fact card: the left bar and the label carry the result */
 .fact {
   position: relative; margin: 0 0 8px; padding: 10px 12px 10px 14px;
   background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--skip); border-radius: 6px;
@@ -128,7 +122,6 @@
 .fact .quote { margin: 4px 0 0; font-size: 12px; color: var(--text); font-style: italic; }
 .fact .applied { color: var(--confirmed); }
 
-/* entity chips: the Sphere legend's type colours */
 .chip {
   display: inline-block; margin: 0 4px 3px 0; padding: 0 7px; border-radius: 10px; line-height: 18px;
   font-size: 11px; color: var(--bright); background: rgba(135, 144, 166, 0.18); border: 1px solid #8790a6;
@@ -141,7 +134,6 @@
 .chip.type-place { border-color: #df8a8f; background: rgba(223, 138, 143, 0.14); }
 .chip.type-concept { border-color: #68c6ba; background: rgba(104, 198, 186, 0.14); }
 
-/* messages, read like a chat */
 details.messages, details.tech { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
 details.messages > summary, details.tech > summary { font-size: 13px; }
 .turn { margin: 12px 0; max-width: 760px; }
@@ -157,7 +149,6 @@ details.context { margin: 10px 0; padding: 4px 10px; border-left: 2px solid var(
 details.context > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .none-text { color: var(--muted); font-size: 12px; margin: 8px 0; }
 
-/* technical details */
 details.tech .kv { margin: 10px 0; }
 details.tech h4 { margin: 14px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 details.tech ul { list-style: none; margin: 0; padding: 0; font-size: 12px; }

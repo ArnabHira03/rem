@@ -14,11 +14,9 @@ STATIC = files("rem.graph") / "static"
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="needs node to run sphere.js")
 
-START = "// ---------- geometry and motion ----------"
-END = "// Runs in chunks across animation frames."
+START = "const RING_R = 1.5;"
+END = "function runLayout("
 
-# Builds a synthetic full view per case, lays it out as the page does (Fibonacci seed, force layout, separate),
-# and reports the shrink factor, the sizes and the tightest pair as distance / (size a + size b).
 HARNESS = r"""
 const src = require("fs").readFileSync(0, "utf8");
 const [body, cases] = JSON.parse(src);
@@ -52,7 +50,7 @@ process.stdout.write(JSON.stringify({ out, SEPARATION: m.SEPARATION, CROWD_MIN: 
 
 def run(*cases):
     text = (STATIC / "sphere.js").read_text(encoding="utf-8")
-    assert START in text and END in text, "sphere.js section markers moved; update this test"
+    assert START in text and END in text, "sphere.js anchors moved; update this test"
     body = text[text.index(START):text.index(END)]
     proc = subprocess.run([NODE, "-e", HARNESS], input=json.dumps([body, list(cases)]),
                           capture_output=True, text=True, timeout=120, check=True)
@@ -89,7 +87,6 @@ def test_every_dot_shrinks_by_the_same_factor():
     c = run(case(counts))["out"][0]
     for s, raw in zip(c["sizes"], c["raw"]):
         assert s == pytest.approx(raw * c["scale"])
-    # so a dot with more memories is still at least as big
     order = sorted(range(len(counts)), key=lambda i: c["raw"][i])
     assert all(c["sizes"][a] <= c["sizes"][b] + 1e-12 for a, b in zip(order, order[1:]))
 

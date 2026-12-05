@@ -56,7 +56,7 @@ def test_get_run_end_to_end(mem, ing):
     run = runs.get_run(mem, ing, jid)
     (fact,) = run["facts"]
     assert fact["outcome"]["kind"] == "added" and fact["outcome"]["memory_id"] == m.id
-    assert fact["flags"] == []  # the relation was found through the store
+    assert fact["flags"] == []
     assert ("memory", "ADD", m.id) in [(w["target_kind"], w["event"], w["target_id"]) for w in run["writes"]]
     assert run["run"]["id"] == jid and run["run"]["n_added"] == 1 and run["run"]["model"] == "test-model"
     assert run["context_turns"] == []
@@ -83,7 +83,6 @@ def test_list_runs_newest_first_and_filters(mem, ing, tmp_path):
     page = runs.list_runs(mem, ing, **{**q, "limit": 2, "before": b})
     assert [r["id"] for r in page["runs"]] == [a] and page["next_before"] is None
     flagged = runs.list_runs(mem, ing, **{**q, "flagged": True})
-    # c: the user turn "hey" names no fact, so "Uses vim" is downgraded; b failed; a is clean
     assert [(r["id"], r["flags"]) for r in flagged["runs"]] == [(c, ["downgraded"]), (b, ["failed"])]
     assert flagged["next_before"] is None
     one = runs.list_runs(mem, ing, **{**q, "flagged": True, "limit": 1})
@@ -102,7 +101,7 @@ def test_jobs_flagged_scan_is_bounded(mem, ing, monkeypatch):
 def test_pending_includes_processing(mem, ing):
     ing.ingest("cli", "s1", None, [Turn("user", "hello", "m1")])
     unclaimed = ing.conn.execute("SELECT id FROM jobs").fetchone()[0]
-    assert runs.get_run(mem, ing, unclaimed)["turns"] == []  # not run yet: no turns linked
+    assert runs.get_run(mem, ing, unclaimed)["turns"] == []
     claimed = ing.claim().id
     assert claimed == unclaimed
     q = dict(project_id=None, flagged=False, limit=50, before=None)
@@ -149,7 +148,6 @@ def test_relation_ids_by_memory_one_scan(mem):
     got = mem.relation_ids_by_memory(Scope.GLOBAL, None)
     assert {k: sorted(v) for k, v in got.items()} == {"m1": sorted([a.id, b.id]), "m2": [a.id]}
     assert mem.relation_ids_by_memory(Scope.PROJECT, 2) == {}
-    # same filter as relations_for
     assert sorted(r.id for r in mem.relations_for("m1", Scope.GLOBAL, None)) == got["m1"]
 
 
@@ -189,6 +187,6 @@ def test_list_runs_fetches_turns_once_per_batch(mem, ing, monkeypatch):
     calls.clear()
     monkeypatch.setattr(runs, "SCAN_BATCH", 3)
     page = runs.list_runs(mem, ing, **{**q, "flagged": True, "limit": 1})
-    assert page == {"runs": [], "next_before": None}  # every fact is the user's own: nothing flagged
+    assert page == {"runs": [], "next_before": None}
     assert [len(c) for c in calls] == [3, 3, 1]
     assert sorted(i for c in calls for i in c) == sorted(ids)

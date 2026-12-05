@@ -34,7 +34,7 @@ class UpdateBody(BaseModel):
 
 
 class ActorBody(BaseModel):
-    actor: str = "cli"
+    actor: str
 
 
 class RequestConfirmationBody(BaseModel):

@@ -17,7 +17,7 @@ from typing import Any
 from rem.graph.view import ALL_SCOPES, build_view, default_filters
 
 TITLE = "rem — graph"
-BACKGROUND = "#111111"  # the dark top bar's colour, so the window never flashes white while it loads
+BACKGROUND = "#111111"
 _FILTER_KEYS = {"project", "scopes"}
 _JOB_FILTER_KEYS = {"project", "status", "flagged", "before"}
 _JOB_STATUSES = ("all", "done", "failed", "pending")
@@ -31,7 +31,6 @@ def _static_text(*parts: str) -> str:
 
 
 def _script(source: str, name: str, *, module: bool = False) -> str:
-    # An inlined script must not close its own <script> element early.
     if "</script" in source.lower():
         raise ValueError(f"{name} contains '</script' and cannot be inlined")
     attrs = ' type="module"' if module else ""
@@ -65,7 +64,6 @@ def importmap() -> str:
     module = three_module_source(_static_text("vendor", "three", "three.module.js"))
     core = _static_text("vendor", "three", "three.core.js")
     imports = {"three": _data_url(module), "three/core": _data_url(core)}
-    # base64 data: URLs can't contain '<', so the JSON can't close the <script> element
     return f'<script type="importmap">{json.dumps({"imports": imports})}</script>'
 
 
@@ -83,8 +81,6 @@ def render_html() -> str:
     for marker in MARKERS:
         if html.count(marker) != 1:
             raise ValueError(f"graph.html must contain {marker} exactly once")
-    # The scripts marker is split off first and filled last; the import map (base64 and JSON, which can't hold a
-    # marker) goes in before the styles. So nothing inside the inlined code is ever treated as a marker.
     head, tail = html.split("<!-- @scripts -->")
     head = head.replace("<!-- @importmap -->", importmap())
     head = head.replace("<!-- @style -->", styles)
@@ -191,7 +187,7 @@ class Api:
 def import_webview():
     """Import pywebview and its Qt binding; ImportError when the `graph` extra isn't installed."""
     import webview
-    import qtpy  # noqa: F401  (the Qt backend; missing without the extra)
+    import qtpy  # noqa: F401
 
     return webview
 
@@ -220,7 +216,7 @@ def _x11_reachable(display: str) -> bool:
     host, n = m.group(1), int(m.group(2))
     if host in ("", "unix"):
         path = str(X11_SOCKET_DIR / f"X{n}")
-        return _connects(socket.AF_UNIX, path) or _connects(socket.AF_UNIX, "\0" + path)  # abstract socket
+        return _connects(socket.AF_UNIX, path) or _connects(socket.AF_UNIX, "\0" + path)
     return _connects(socket.AF_INET, (host, 6000 + n))
 
 
@@ -250,9 +246,6 @@ def run_window(client, cwd: Path | None) -> None:
         raise RuntimeError(problem)
     webview = import_webview()
     html = render_html()
-    # Qt's setHtml (pywebview's `html=`) can't show a page over 2 MB, and the embedded three.js makes this one
-    # bigger. So the same self-contained page is written to a private temporary directory and loaded as a
-    # file:// URL. pywebview starts no HTTP server for file:// URLs, and nothing is fetched from anywhere.
     with tempfile.TemporaryDirectory(prefix="rem-graph-") as tmp:
         page = Path(tmp) / "graph.html"
         page.write_text(html, encoding="utf-8")

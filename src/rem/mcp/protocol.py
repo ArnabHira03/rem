@@ -74,7 +74,7 @@ def _call_tool(id_: object, params: dict, tools: dict[str, Tool]) -> dict:
         return _error(id_, INVALID_PARAMS, "params.arguments must be an object")
     try:
         r = tool.handler(arguments)
-    except Exception as exc:  # a tool failure is a tool result, not a protocol error
+    except Exception as exc:
         r = ToolResult(text=f"{type(exc).__name__}: {exc}", is_error=True)
     return _result(id_, {"content": [{"type": "text", "text": r.text}], "isError": r.is_error})
 
@@ -133,7 +133,7 @@ def serve(tools: list[Tool], stdin: TextIO, stdout: TextIO, *, instructions: str
             continue
         try:
             message = json.loads(line)
-        except (ValueError, RecursionError):  # JSONDecodeError, int digit limit, deep nesting
+        except (ValueError, RecursionError):
             response = _error(None, PARSE_ERROR, "invalid JSON")
         else:
             response = handle(message, by_name, instructions)
@@ -148,7 +148,7 @@ def _write(stdout: TextIO, message: dict) -> None:
     text = json.dumps(message, ensure_ascii=False)
     try:
         data = (text + "\n").encode("utf-8")
-    except UnicodeEncodeError:  # lone surrogates echoed back (e.g. in an id)
+    except UnicodeEncodeError:
         text = json.dumps(message)
         data = (text + "\n").encode("ascii")
     buffer = getattr(stdout, "buffer", None)

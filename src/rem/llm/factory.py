@@ -66,7 +66,7 @@ def create_llm(cfg: LLMConfig) -> LLM | None:
     check_remote_allowed(cfg)
     check_api_key(cfg)
     if cfg.provider == "anthropic":
-        from rem.llm.anthropic import AnthropicLLM  # lazy: SDK only imported when used
+        from rem.llm.anthropic import AnthropicLLM
 
         return AnthropicLLM(cfg)
     if cfg.provider in ("openai", "ollama"):

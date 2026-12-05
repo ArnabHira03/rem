@@ -33,10 +33,10 @@ from rem.entities import mentions_entity
     ("run qwen3.5:4b locally", ["qwen3.5:4b"], True),
     ("run qwen3.5:4bx", ["qwen3.5:4b"], False),
     ("uv.", ["uv"], True),
-    ("my_uv var", ["uv"], True),  # "_" is not alphanumeric, so it is a boundary
-    ("use node js here", ["node.js", "node js"], True),  # an alias matches
+    ("my_uv var", ["uv"], True),
+    ("use node js here", ["node.js", "node js"], True),
     ("über café tips", ["café"], True),
-    ("cafés", ["café"], False),  # unicode letters are word characters
+    ("cafés", ["café"], False),
     ("anything", [""], False),
     ("anything", [], False),
 ])

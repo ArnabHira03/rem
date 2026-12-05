@@ -99,7 +99,7 @@ def drain_spool(data_dir: Path, ingest: Callable[[dict], None],
             if not isinstance(body, dict):
                 raise ValueError("spool body must be a JSON object")
             ingest(body)
-        except ValueError as e:  # includes json.JSONDecodeError, UnicodeDecodeError, pydantic ValidationError
+        except ValueError as e:
             log.warning("bad spool file %s: %s", path.name, type(e).__name__)
             failures.pop(path.name, None)
             _quarantine(path)

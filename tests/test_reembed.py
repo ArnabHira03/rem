@@ -31,7 +31,7 @@ def test_reembed_twice_is_idempotent(mem):
 
 def test_reembed_to_the_same_model_uses_a_new_generation(mem):
     add(mem, "uses tabs")
-    res = reembed.run(mem, "hash-64")  # M5 layout had no BM25 slot: a same-model rebuild must be possible
+    res = reembed.run(mem, "hash-64")
     assert res.collection != mem.col and res.collection.endswith("__g1")
 
 
@@ -56,7 +56,7 @@ def test_finalize_switches_to_target_and_drops_old(mem):
 def test_finalize_catches_up_writes_made_during_reembed(mem):
     a = add(mem, "uses tabs")
     reembed.run(mem, "hash-32")
-    b = add(mem, "uses spaces")                 # written to the old collection after the copy
+    b = add(mem, "uses spaces")
     mem.update(a.id, "uses tabs everywhere", actor="cli")
     mem.delete(b.id, actor="cli")
     reembed.finalize(mem)
@@ -73,9 +73,9 @@ def test_same_model_target_never_is_the_active_collection(mem):
     active __g1 (which finalize would then delete)."""
     a = add(mem, "uses tabs")
     base = f"rem_memories__{collection_slug('hash-32', 32)}"
-    mem.vectors.create_col(base, 32)                # orphan left by a crashed copy
+    mem.vectors.create_col(base, 32)
     reembed.run(mem, "hash-32")
-    reembed.finalize(mem)                           # active is now __g1
+    reembed.finalize(mem)
     active = mem.col
     assert active.endswith("__g1")
     res = reembed.run(mem, "hash-32")
@@ -113,15 +113,14 @@ def test_pending_target_is_recorded_before_the_copy_and_a_crash_resumes(mem, mon
     monkeypatch.setattr(reembed, "_target_embedder", lambda m, model: Dies())
     with pytest.raises(RuntimeError):
         reembed.run(mem, "hash-32", batch=1)
-    pending = json.loads(mem.db.get_meta(reembed.TARGET_KEY))   # recorded before the copy finished
+    pending = json.loads(mem.db.get_meta(reembed.TARGET_KEY))
     monkeypatch.undo()
     res = reembed.run(mem, "hash-32", batch=1)
-    assert res.collection == pending["collection"]               # resumed, no orphan
+    assert res.collection == pending["collection"]
     assert reembed.finalize(mem) == res.collection
     assert set(points(mem, mem.col)) == set(ids)
 
 
-# ---- entities (M7) ----------------------------------------------------------------
 
 
 def with_entities(mem, text, *names, job_key="job:1"):
@@ -188,9 +187,9 @@ def test_finalize_syncs_entities_changed_after_the_copy(mem):
     a = with_entities(mem, "Uses uv", "uv")
     b = with_entities(mem, "Uses Qdrant", "Qdrant", job_key="job:2")
     reembed.run(mem, "hash-32")
-    with_entities(mem, "Uses ruff", "ruff", job_key="job:3")      # new entity
-    with_entities(mem, "Uses UV everywhere", "UV", job_key="job:4")  # memory_ids change on uv (no alias: F6)
-    mem.delete(b.id, actor="cli")                                  # drops the Qdrant entity
+    with_entities(mem, "Uses ruff", "ruff", job_key="job:3")
+    with_entities(mem, "Uses UV everywhere", "UV", job_key="job:4")
+    mem.delete(b.id, actor="cli")
     expected = points(mem, mem.entity_col)
     assert len(expected) == 2
     reembed.finalize(mem)
@@ -226,7 +225,6 @@ def test_entity_boost_still_works_after_finalize(mem):
     reembed.finalize(mem)
     scores = {r.record.id: r.score for r in mem.search("tabs")}
     assert a.id in scores
-    # same query against the memories alone: the gap is exactly the entity boost
     mem.vectors.delete_col(mem.entity_col)
     plain = {r.record.id: r.score for r in mem.search("tabs")}
     assert scores[a.id] == pytest.approx(plain[a.id] + ENTITY_BOOST)
@@ -245,19 +243,18 @@ def test_finalize_meta_writes_are_one_transaction(mem, monkeypatch):
     def crash(key):
         raise RuntimeError("crash")
 
-    monkeypatch.setattr(mem.db, "delete_meta", crash)  # the last meta write of finalize
+    monkeypatch.setattr(mem.db, "delete_meta", crash)
     with pytest.raises(RuntimeError):
         reembed.finalize(mem)
-    assert {k: mem.db.get_meta(k) for k in keys} == before  # nothing was switched in the store
-    assert (mem.col, mem.entity_col) == (old_col, old_entity)  # nor in this process
+    assert {k: mem.db.get_meta(k) for k in keys} == before
+    assert (mem.col, mem.entity_col) == (old_col, old_entity)
     assert mem.vectors.col_exists(old_col) and mem.vectors.col_exists(old_entity)
     monkeypatch.setattr(mem.db, "delete_meta", real)
-    col = reembed.finalize(mem)  # the pending target is still there: finalize simply runs again
+    col = reembed.finalize(mem)
     assert mem.col == col and mem.db.get_meta(reembed.TARGET_KEY) is None
     assert [r.record.text for r in mem.search("uses tabs")] == ["uses tabs"]
 
 
-# ---- relations (M8) ---------------------------------------------------------------
 
 
 def with_relation(mem, text, src, dst, job_key="job:1"):
@@ -322,9 +319,9 @@ def test_finalize_syncs_relations_written_after_the_copy(mem):
     a = with_relation(mem, "uv is preferred over pip", "uv", "pip")
     b = with_relation(mem, "ruff is preferred over flake8", "ruff", "flake8", job_key="job:2")
     reembed.run(mem, "hash-32")
-    with_relation(mem, "poetry is preferred over pipenv", "poetry", "pipenv", job_key="job:3")  # new
-    mem.confirm(a.id, actor="cli")  # status change on an existing relation
-    mem.delete(b.id, actor="cli")   # drops one
+    with_relation(mem, "poetry is preferred over pipenv", "poetry", "pipenv", job_key="job:3")
+    mem.confirm(a.id, actor="cli")
+    mem.delete(b.id, actor="cli")
     expected = points(mem, mem.relation_col)
     assert len(expected) == 2
     reembed.finalize(mem)
@@ -344,7 +341,7 @@ def test_pre_m7_pending_target_keeps_both_recorded_collections_when_finalize_fai
 
     def flaky(m, src, dst, write):
         calls.append(dst)
-        if len(calls) == 3:  # memories, entities, then the relation sync fails
+        if len(calls) == 3:
             raise RuntimeError("crash")
         return real(m, src, dst, write)
 

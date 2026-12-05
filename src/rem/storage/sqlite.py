@@ -79,7 +79,6 @@ _MIGRATIONS = {
         created_at TEXT NOT NULL
     );
     """,
-    # When a job last took new turns (its exchange's end); updated_at also moves on claim and retry.
     4: """
     ALTER TABLE jobs ADD COLUMN enqueued_at TEXT;
     UPDATE jobs SET enqueued_at = created_at;
@@ -102,7 +101,6 @@ class RemDB:
         if current > SCHEMA_VERSION:
             raise RemError(f"rem.db was written by a newer rem (schema {current}); upgrade rem")
         for version in range(current + 1, SCHEMA_VERSION + 1):
-            # DDL and the version bump commit together, or not at all.
             try:
                 self._conn.executescript(
                     f"BEGIN; {_MIGRATIONS[version]}\n"
@@ -191,7 +189,7 @@ class RemDB:
     def history_for_jobs(self, job_keys: list[str]) -> dict[str, list[HistoryRow]]:
         """The history rows written by each job key (e.g. "job:7"), oldest first, in one query."""
         out: dict[str, list[HistoryRow]] = {k: [] for k in job_keys}
-        for i in range(0, len(job_keys), 500):  # stay under SQLite's variable limit
+        for i in range(0, len(job_keys), 500):
             chunk = job_keys[i:i + 500]
             rows = self._conn.execute(
                 f"SELECT * FROM history WHERE job_id IN ({','.join('?' * len(chunk))}) ORDER BY id", chunk

@@ -50,13 +50,13 @@ from rem.trust import Action, assign_trust, decide, quote_in_user_turns, user_st
 log = logging.getLogger(__name__)
 
 ACTIVE_EMBEDDER_KEY = "active_embedder"
-ACTIVE_COLLECTION_KEY = "active_collection"  # set once a reembed is finalized; default is rem_memories__<slug>
-ACTIVE_RELATION_COLLECTION_KEY = "active_relation_collection"  # set by reembed; default is rem_relations__<slug>
-ACTIVE_ENTITY_COLLECTION_KEY = "active_entity_collection"  # set by reembed; default is rem_entities__<slug>
-ACTIVE_MODEL_KEY = "active_model"  # the model string the active embedder was built from
-TARGET_KEY = "reembed_target"  # JSON {"collection", "slug", "model", "entity_collection"} while a reembed is pending
-MAX_PENDING_CONFIRMATIONS = 10  # requests one job checks, newest first
-ENTITY_SEARCH_FETCH = 10_000  # relation search with an entity filter looks at (nearly) the whole bucket
+ACTIVE_COLLECTION_KEY = "active_collection"
+ACTIVE_RELATION_COLLECTION_KEY = "active_relation_collection"
+ACTIVE_ENTITY_COLLECTION_KEY = "active_entity_collection"
+ACTIVE_MODEL_KEY = "active_model"
+TARGET_KEY = "reembed_target"
+MAX_PENDING_CONFIRMATIONS = 10
+ENTITY_SEARCH_FETCH = 10_000
 
 
 @dataclass
@@ -66,14 +66,14 @@ class ApplyResult:
     confirmed: list[str] = field(default_factory=list)
     skipped: int = 0
     dropped: int = 0
-    entities: int = 0  # entity ADD and MERGE events performed (0 on a pure replay)
-    relations: int = 0  # relation ADD events performed (0 on a pure replay)
+    entities: int = 0
+    relations: int = 0
 
 
 class EntityAction(StrEnum):
-    ADD = "ADD"  # a new entity
-    MERGE = "MERGE"  # a new spelling joined an existing entity as an alias
-    NONE = "NONE"  # the entity already knows this spelling
+    ADD = "ADD"
+    MERGE = "MERGE"
+    NONE = "NONE"
 
 
 @dataclass
@@ -117,15 +117,12 @@ class Memory:
             self.vectors = vector_store or create_vector_store(cfg)
             self.col = self.db.get_meta(ACTIVE_COLLECTION_KEY) or f"rem_memories__{slug}"
             if self.vectors.col_exists(self.col):
-                # a collection from before M6 has no BM25 slot: it opens dense-only, keyword search is off
-                # until `rem reembed` copies it (writes and dense search keep working)
                 self.keyword_enabled = self.vectors.col_has_sparse(self.col)
             else:
                 self.vectors.create_col(self.col, self.embedder.dims, sparse=True)
                 self.keyword_enabled = True
             if not self.keyword_enabled:
                 log.warning("%s has no BM25 slot: keyword search is off until `rem reembed` rebuilds it", self.col)
-            # entities are dense-only; a store from before M7 simply gets the collection on first open
             self.entity_col = self.db.get_meta(ACTIVE_ENTITY_COLLECTION_KEY) or f"rem_entities__{slug}"
             if not self.vectors.col_exists(self.entity_col):
                 self.vectors.create_col(self.entity_col, self.embedder.dims, sparse=False)
@@ -138,7 +135,6 @@ class Memory:
         self.db.set_meta(ACTIVE_EMBEDDER_KEY, slug)
         self.db.set_meta(ACTIVE_MODEL_KEY, self.embedder.model_id)
 
-    # ---- reads -------------------------------------------------------------
 
     def get(self, id: str) -> MemoryRecord | None:
         found = self.vectors.get(self.col, [id])
@@ -240,10 +236,9 @@ class Memory:
         entity: str | None = None,
     ) -> list[RelationResult]:
         """Relations whose sentence is close in meaning to the query: dense cosine only, no boost. Read-only."""
-        normalize_text(query)  # rejects empty queries
+        normalize_text(query)
         current = self.db.find_project(str(project_root(cwd))) if cwd is not None else None
         filters = {"scope": str(scope)} if scope else None
-        # with an entity named, look at the whole bucket: its relations must not be crowded out by closer ones
         fetch = ENTITY_SEARCH_FETCH if entity is not None else overfetch(limit)
         hits = self.vectors.search(self.relation_col, self.embedder.embed_query(query), fetch, filters)
         kept: list[tuple[RelationRecord, float]] = []
@@ -278,7 +273,6 @@ class Memory:
         direct = self.get_entity(entity_id(scope, project_id, normalized))
         if direct is not None:
             return direct
-        # list_points treats a None filter value as "null or missing", so the bucket is exact
         points = self.vectors.list_points(self.entity_col, {"scope": str(scope), "project_id": project_id})
         for p in points:
             rec = EntityRecord.from_payload(p.payload)
@@ -317,9 +311,9 @@ class Memory:
         limit: int = 10,
         scope: Scope | None = None,
     ) -> list[SearchResult]:
-        normalize_text(query)  # rejects empty queries
+        normalize_text(query)
         current = None
-        if cwd is not None:  # search never registers new projects
+        if cwd is not None:
             current = self.db.find_project(str(project_root(cwd)))
         filters = {"scope": str(scope)} if scope else None
         dense_vec = self.embedder.embed_query(query)
@@ -331,15 +325,12 @@ class Memory:
         )
         keyword = {h.id: h.score for h in keyword_hits}
         payloads = {h.id: (h.payload, h.score) for h in hits}
-        # keyword-only matches: fetch them and score their dense cosine, so the threshold applies to a real number
         missing = [i for i in keyword if i not in payloads]
         for p in self.vectors.get(self.col, missing, with_vectors=True) if missing else []:
             if filters and any(p.payload.get(k) != v for k, v in filters.items()):
                 continue
             payloads[p.id] = (p.payload, cosine(dense_vec, p.vector or []))
         candidates = [(MemoryRecord.from_payload(payload), score) for payload, score in payloads.values()]
-        # entities the query names (whole words of their name or an alias) boost their linked memories;
-        # they never add candidates
         entity_memory_ids: set[str] = set()
         if self.vectors.col_exists(self.entity_col):
             norm_query = normalize_name(query)
@@ -363,7 +354,7 @@ class Memory:
 
         lines, used, count, full = [CONTEXT_HEADER], len(CONTEXT_HEADER), 0, False
         for title, recs in sections:
-            pending = len(title) + 1  # a section title is only emitted together with a fact
+            pending = len(title) + 1
             for r in sorted(recs, key=lambda r: r.updated_at, reverse=True):
                 if full:
                     break
@@ -386,7 +377,6 @@ class Memory:
         """Memories across all scopes related to text, ranked with project_id as the current project."""
         hits = self.vectors.search(self.col, self.embedder.embed_query(text), overfetch(limit))
         candidates = [(r, h.score) for h in hits
-                      # a memory awaiting the user's confirmation is only ever shown to confirm_pending
                       if not (r := MemoryRecord.from_payload(h.payload)).confirm_requested_at]
         return [r.record for r in score_and_rank(fuse(candidates, {}), project_id, limit, datetime.now(UTC))]
 
@@ -404,7 +394,6 @@ class Memory:
             raise MemoryNotFound(id)
         return rows
 
-    # ---- writes (vector store first, history second) -------------------------
 
     def add(
         self,
@@ -423,7 +412,7 @@ class Memory:
         evidence_source: str | None = None,
         agent_claim: bool = False,
     ) -> MemoryRecord:
-        normalize_text(text)  # rejects empty text
+        normalize_text(text)
         text = text.strip()
         project_name = None
         if scope != Scope.PROJECT:
@@ -442,14 +431,12 @@ class Memory:
 
         duplicate = self._find_by_text(text, scope, project_id)
         if duplicate is not None:
-            # Same fact already stored (or a crashed add being retried): make sure its ADD row exists.
             if not any(h.event == HistoryEvent.ADD for h in self.db.get_history(duplicate.id)):
                 self.db.add_history(TargetKind.MEMORY, duplicate.id, HistoryEvent.ADD, None, duplicate.text, actor, job_id)
             return duplicate
 
         mid = memory_id(text, scope, project_id, job_id)
         while self.get(mid) is not None:
-            # An updated memory keeps the id derived from its old text; derive the next id deterministically.
             mid = str(uuid.uuid5(REM_NAMESPACE, mid))
 
         now = utcnow()
@@ -472,12 +459,8 @@ class Memory:
         other = self._find_by_text(text, old.scope, old.project_id)
         if other is not None and other.id != id:
             raise ValueError(f"another memory already has this text: {other.id}")
-        # an edit withdraws any confirmation request: the user never saw the new text
         changes = {"text": text, "hash": text_hash(text), "updated_at": utcnow(), "confirm_requested_at": None}
         if changes["hash"] != old.hash:
-            # the entities were named by the old text: unlink them first (an orphan is deleted), then clear
-            # entity_ids in the upsert below. After a crash in between, a repeated update or a delete
-            # converges, since _unlink skips links that are already gone.
             self._unlink_relations(id, old.scope, old.project_id, actor)
             self._unlink(id, old.entity_ids, actor)
             changes["entity_ids"] = []
@@ -485,8 +468,6 @@ class Memory:
             changes |= {"provenance": Provenance.ASSISTANT_GENERATED, "status": Status.UNVERIFIED, "agent_claim": True}
         record = old.model_copy(update=changes)
         if unverify and "entity_ids" not in changes:
-            # relations first, with the new (unverified) record standing in for this memory: a crash
-            # before the upsert leaves them under-verified, never verified on an unverified-only claim
             self._refresh_relations(id, record.scope, record.project_id, actor, override=record)
         self.vectors.upsert(self.col, [self._point(id, text, record)])
         self.db.add_history(TargetKind.MEMORY, id, HistoryEvent.UPDATE, old.text, text, actor)
@@ -495,7 +476,6 @@ class Memory:
     def confirm(self, id: str, *, actor: str) -> MemoryRecord:
         old = self._require(id)
         if old.provenance == Provenance.USER_CONFIRMED and old.status == Status.VERIFIED:
-            # idempotent: a crash after the payload write left the relations stale; repair them
             self._refresh_relations(id, old.scope, old.project_id, actor)
             return old
         confirmed = old.model_copy(
@@ -633,16 +613,14 @@ class Memory:
             record: MemoryRecord | None = None
             own = self._find_by_text(c.text, c.scope, pid)
             if own is not None and own.job_id == job_key:
-                action = Action.ADD  # replay of this job's own add: add() returns it and repairs history
+                action = Action.ADD
             else:
                 record, similarity = self._comparison_target(c, pid, own, restate_min_similarity)
                 action = decide(trust, record, similarity, restate_min_similarity, job_key)
                 if action == Action.CORROBORATE and record is not None and (
                         record.agent_claim or record.confirm_requested_at):
-                    # an agent wrote it (or asked to confirm it): the extractor's word that the user
-                    # said it is not enough; only the user's quoted words or `rem confirm` verify it
                     action = Action.SKIP
-            linked: str | None = None  # the memory this candidate's entities link to
+            linked: str | None = None
             if action == Action.ADD:
                 added = self.add(
                     c.text, scope=c.scope, project_id=pid, provenance=trust.provenance, status=trust.status,
@@ -657,16 +635,13 @@ class Memory:
                 linked = record.id
             else:
                 result.skipped += 1
-                if own is not None:  # the same fact is already stored: it still gets the mentions
+                if own is not None:
                     linked = own.id
                 elif record is not None:
-                    # the memory it restates (same scope and project, checked by _comparison_target), whether
-                    # skipped, an agent's claim, or corroborated earlier in this job: it gets the mentions
                     linked = record.id
             if linked is not None and c.entities:
                 events, names_to_ids = self._link_mentions(linked, c.entities, c.scope, pid, job_key, "extractor")
                 result.entities += events
-                # relations attach only to a memory whose text is this candidate's own
                 if c.relations and (action == Action.ADD or (own is not None and linked == own.id)):
                     result.relations += self._write_relations(
                         linked, c.relations, names_to_ids, c.scope, pid, job_key, "extractor")
@@ -690,7 +665,7 @@ class Memory:
         now = utcnow()
         for m in mentions:
             norm = normalize_name(m.name)
-            if norm in seen:  # first spelling wins
+            if norm in seen:
                 continue
             seen.add(norm)
             ent, action = self._resolve_entity(m, scope, project_id, now)
@@ -701,7 +676,6 @@ class Memory:
                 self.db.add_history(TargetKind.ENTITY, ent.id, HistoryEvent.MERGE, ent.name, m.name, actor, job_key)
                 events += 1
             elif not any(h.event == HistoryEvent.ADD for h in self.db.get_history(ent.id)):
-                # a crash between the entity upsert and its ADD row: repair the row on replay
                 self.db.add_history(TargetKind.ENTITY, ent.id, HistoryEvent.ADD, None, ent.name, actor, job_key)
             ids.append(ent.id)
             names_to_ids[norm] = ent.id
@@ -751,8 +725,6 @@ class Memory:
                 self.vectors.update_payload(self.relation_col, rid, {"memory_ids": ids, "updated_at": now})
                 existing = existing.model_copy(update={"memory_ids": ids, "updated_at": now})
             if self._lacks_add_row(rid):
-                # a crash between the relation upsert and its ADD row (also after a delete and a re-create
-                # in a later job): the current life of the relation has no ADD row, so repair it on replay
                 self.db.add_history(
                     TargetKind.RELATION, rid, HistoryEvent.ADD, None, existing.sentence, actor, job_key)
             self._apply_trust(existing, actor, job_key)
@@ -820,8 +792,6 @@ class Memory:
         """Remove a memory from the evidence of its relations; one left with none is deleted.
         Repeat-safe: relations that no longer list the memory are not returned by relations_for."""
         for rel in self.relations_for(memory_id, scope, project_id):
-            # memory_ids is written only inside _apply_trust, together with status and provenance, so a
-            # crash before that write leaves the id in place and a retry finds this relation again
             self._apply_trust(rel, actor, None, exclude=memory_id)
 
     def _resolve_entity(
@@ -837,7 +807,7 @@ class Memory:
         scope, project_id = bucket(scope, project_id)
         normalized = normalize_name(mention.name)
         found = self.find_entity(normalized, scope, project_id)
-        if found is not None:  # find_entity matched the normalized name or an alias's
+        if found is not None:
             return found, EntityAction.NONE
         vector = self.embedder.embed([normalized])[0]
         hits = self.vectors.search(self.entity_col, vector, 1, {"scope": str(scope), "project_id": project_id})
@@ -960,7 +930,7 @@ def _collapse_duplicates(candidates: list[Candidate]) -> tuple[list[Candidate], 
         if best is None or (
             assign_trust(c).status == Status.VERIFIED and assign_trust(best).status != Status.VERIFIED
         ):
-            kept[key] = c  # replacing a value keeps the key's original insertion position
+            kept[key] = c
     for key, best in kept.items():
         if len(groups[key]) == 1:
             continue

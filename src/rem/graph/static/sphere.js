@@ -1,17 +1,8 @@
-/* rem graph window — the Sphere tab (an ES module; three.js comes from the page's import map).
- * Read-only: it only calls api.sphere. Every piece of text from data enters the page through textContent.
- * Deterministic: ids are hashed for every seed and offset; nothing here draws random numbers.
- *
- * Entities sit on the unit sphere (a force layout over the whole unfiltered graph), memories inside it at the
- * mean of the entities they link, and memories with no visible entity link on a ring at 1.5 radii. The full
- * view decides positions and sizes; the filtered view decides visibility, trust look, lines, arcs and the panel.
- */
 import * as THREE from "three";
 
 const G = window.remGraph;
 const $ = (id) => document.getElementById(id);
 
-// ---------- look ----------
 const TYPE_COLORS = {
   person: "#e3a27c", tool: "#6fb2dc", project: "#a698e2", language: "#84c98c",
   org: "#d9bd68", place: "#df8a8f", concept: "#68c6ba",
@@ -27,19 +18,18 @@ const RIM_COLOR = "#3a5cc0";
 const HALO_COLOR = "#e8eefc";
 const DIM = 0.1;
 
-// ---------- geometry and motion ----------
 const RING_R = 1.5;
 const HOME_DIST = 4.4, MIN_DIST = 1.8, MAX_DIST = 9;
 const FOV = 40;
-const CAM_ELEV = 0.3;                   // camera height above the equator, radians
+const CAM_ELEV = 0.3;
 const CAM_DIR = new THREE.Vector3(0, Math.sin(CAM_ELEV), Math.cos(CAM_ELEV));
-const SPIN = (2 * Math.PI) / 90;        // auto-rotate, rad/s
-const RING_SPIN = (2 * Math.PI) / 75;   // ring drift, rad/s
-const RESUME_MS = 1000;                 // after a pause ends, wait this long, then ease back in
-const EASE_IN_MS = 900;                 // spin and ring drift ease back up to speed over about this long
-const EASE_OUT_MS = 90;                 // and stop almost at once, so a hovered dot holds still
-const SEPARATION = 0.3;                 // two entities' centres stay at least this x (size a + size b) apart
-const CROWD_FILL = 0.3;                 // dots start shrinking once their clear discs cover this much of the sphere
+const SPIN = (2 * Math.PI) / 90;
+const RING_SPIN = (2 * Math.PI) / 75;
+const RESUME_MS = 1000;
+const EASE_IN_MS = 900;
+const EASE_OUT_MS = 90;
+const SEPARATION = 0.3;
+const CROWD_FILL = 0.3;
 const CROWD_STEP = 0.05, CROWD_MIN = 0.3;
 const FOCUS_MS = 600;
 const REPULSE_COS = Math.cos((40 * Math.PI) / 180);
@@ -48,7 +38,6 @@ const ATTRACT = 0.04, REPULSE = 0.0005;
 const FULL_ITERS = 300, WARM_ITERS = 60;
 const FRAME_BUDGET_MS = 12;
 
-// ---------- hashing (FNV-1a, 32 bit) ----------
 function fnv(str) {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
@@ -63,8 +52,6 @@ function hashDir(id, salt) {
   return [s * Math.cos(t), z, s * Math.sin(t)];
 }
 
-// ---------- layout (pure, over the full view) ----------
-// Pair weights: each memory linking k entities adds 1/(k-1) to each of its pairs; each relation adds 2.
 function buildGraph(full) {
   const ents = full.nodes.filter((n) => n.kind === "entity").map((n) => n.id).sort();
   const index = new Map(ents.map((id, i) => [id, i]));
@@ -95,13 +82,8 @@ function buildGraph(full) {
   return { ents, index, pairs, print, sizes, scale };
 }
 
-// Dot size, from the number of linked memories in the full view.
 function entitySize(nMemories) { return Math.min(0.24, 0.075 + 0.03 * Math.sqrt(nMemories)); }
 
-// A crowded sphere shrinks every dot by one factor, so relative sizes still show memory counts. Each dot keeps
-// a disc of radius SEPARATION x size clear on the unit sphere; once those discs cover more than CROWD_FILL of the
-// surface, the factor brings the cover back to CROWD_FILL. It steps by CROWD_STEP so one new entity doesn't
-// resize every dot, and stops at CROWD_MIN so dots stay visible (past that, separate() does its best).
 function crowdScale(sizes) {
   let cover = 0;
   for (const s of sizes) cover += Math.PI * (SEPARATION * s) ** 2;
@@ -111,8 +93,6 @@ function crowdScale(sizes) {
   return Math.max(CROWD_MIN, k);
 }
 
-// Pushes apart any two entities closer than SEPARATION x (size a + size b), so no two dots ever sit on one
-// point. Deterministic, and it moves nothing when nothing overlaps, so an unchanged layout stays put.
 function separate(g, pos) {
   const n = g.ents.length, P = new Float64Array(3 * n);
   g.ents.forEach((id, i) => P.set(pos.get(id), 3 * i));
@@ -149,7 +129,6 @@ function separate(g, pos) {
 }
 
 function itersFor(n, base) {
-  // a pass over all pairs is O(n^2); keep the whole layout inside roughly a second
   return Math.max(Math.round(base / 5), Math.min(base, Math.round(base * Math.pow(400 / Math.max(n, 400), 2))));
 }
 
@@ -157,7 +136,6 @@ function seedPositions(g, prev) {
   const n = g.ents.length, P = new Float64Array(3 * n);
   const set = (i, v) => { P[3 * i] = v[0]; P[3 * i + 1] = v[1]; P[3 * i + 2] = v[2]; };
   if (!prev) {
-    // Fibonacci spiral, ordered by a hash of the id
     const order = g.ents.map((id, i) => [fnv(id), id, i]).sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : 1));
     const golden = Math.PI * (3 - Math.sqrt(5));
     order.forEach(([, , i], r) => {
@@ -166,7 +144,6 @@ function seedPositions(g, prev) {
     });
     return P;
   }
-  // warm start: known nodes keep their place; new ones start at the mean of placed neighbours, else a hash seed
   const nbrs = g.ents.map(() => []);
   for (const p of g.pairs) { nbrs[p.a].push(p.b); nbrs[p.b].push(p.a); }
   g.ents.forEach((id, i) => {
@@ -179,7 +156,6 @@ function seedPositions(g, prev) {
     }
     const len = Math.hypot(m[0], m[1], m[2]);
     set(i, len > 1e-6 ? [m[0] / len, m[1] / len, m[2] / len] : hashDir(id, "seed"));
-    // a tiny hashed nudge, so two new nodes with the same neighbours never start on the same point
     const j = hashDir(id, "nudge");
     for (let k = 0; k < 3; k++) P[3 * i + k] += 0.01 * j[k];
   });
@@ -202,7 +178,7 @@ function layoutStep(g, P, F, temp) {
       if (xi * xj + yi * yj + zi * zj < REPULSE_COS) continue;
       let dx = xi - xj, dy = yi - yj, dz = zi - zj;
       let c = Math.hypot(dx, dy, dz);
-      if (c < 1e-4) {  // coincident: push apart along a hashed direction
+      if (c < 1e-4) {
         const h = hashDir(g.ents[i] + "|" + g.ents[j], "split");
         dx = h[0]; dy = h[1]; dz = h[2]; c = 1e-4;
       } else { dx /= c; dy /= c; dz /= c; }
@@ -223,7 +199,6 @@ function layoutStep(g, P, F, temp) {
   }
 }
 
-// Runs in chunks across animation frames. Resolves to a Map id -> [x, y, z], or null when cancelled.
 function runLayout(g, prev, isCancelled) {
   const warm = !!prev;
   const P = seedPositions(g, prev), F = new Float64Array(P.length);
@@ -247,7 +222,6 @@ function runLayout(g, prev, isCancelled) {
   });
 }
 
-// Direction the reset view faces: the centre of the largest connected component.
 function largestCentre(g, pos) {
   const parent = g.ents.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
@@ -261,7 +235,6 @@ function largestCentre(g, pos) {
   return m.lengthSq() > 1e-8 ? m.normalize() : new THREE.Vector3(0, 0, 1);
 }
 
-// Memory positions, from the full view's links only, so filters never move a memory inside the sphere.
 function placeMemories(full, pos) {
   const out = new Map();
   const mems = full.nodes.filter((n) => n.kind === "memory");
@@ -275,7 +248,6 @@ function placeMemories(full, pos) {
     if (!linked.length) continue;
     let p;
     if (linked.length === 1) {
-      // a small cap beneath the entity at r = 0.85, spread by the memory id
       const e = new THREE.Vector3(...pos.get(linked[0]));
       const t1 = new THREE.Vector3(0, 1, 0).cross(e);
       if (t1.lengthSq() < 1e-6) t1.set(1, 0, 0);
@@ -305,7 +277,6 @@ function ringSlot(id) {
   return new THREE.Vector3(r * Math.cos(a), 0, r * Math.sin(a));
 }
 
-// ---------- textures ----------
 const textures = new Map();
 function dotTexture(color, filled) {
   const key = color + (filled ? ":f" : ":r");
@@ -345,7 +316,6 @@ function pointTexture() {
 const typeColor = (type) => TYPE_COLORS[type] || OTHER_COLOR;
 const lin = (hex) => new THREE.Color(hex);
 
-// ---------- state ----------
 const stage = $("sphere-stage");
 const labelLayer = $("sphere-labels");
 const tip = $("sphere-tip");
@@ -358,22 +328,21 @@ let shown = false, raf = 0, lastT = 0;
 let camDist = HOME_DIST;
 let autoOn = !reduced.matches;
 let resumeAt = 0;
-let spinGain = 0, ringGain = 0;     // 0..1: how much of the auto-rotate / ring drift speed is applied
-let ringVel = 0;                    // ring drag inertia, rad/ms
+let spinGain = 0, ringGain = 0;
+let ringVel = 0;
 let ringResumeAt = 0;
-let pointer = null;                 // last pointer position over the canvas, for re-picking every frame
+let pointer = null;
 let ringAngle = 0;
-const spinVel = { axis: new THREE.Vector3(0, 1, 0), w: 0 };   // drag inertia, rad/ms
+const spinVel = { axis: new THREE.Vector3(0, 1, 0), w: 0 };
 let drag = null;
 let anim = null;
 let hoverId = null, selectedId = null, panelId = null;
 let searchQuery = "", searchHits = null;
 
-const cache = { pos: null, print: null, graph: null };   // never stored; cleared on window open and Reset layout
+const cache = { pos: null, print: null, graph: null };
 let seq = 0;
-let world = null;   // the built scene's data: see buildScene
+let world = null;
 
-// ---------- scene ----------
 function initRenderer() {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -402,7 +371,6 @@ function initRenderer() {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
   }));
   scene.add(rim);
-  // a thin ring around the selected item, so a picked memory dot is easy to find
   halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(HALO_COLOR, false), transparent: true,
     depthWrite: false, depthTest: false, fog: false, opacity: 0.85 }));
   halo.visible = false;
@@ -450,7 +418,6 @@ function buildScene(res, g, pos, memPos) {
   filtered.edges.forEach((e) => info.set(e.id, e));
   const objects = [];
 
-  // entities: every full-view entity gets a sprite; the filtered view decides which show and their trust look
   const ents = new Map();
   for (const id of g.ents) {
     const fn = fullInfo.get(id), vis = info.get(id);
@@ -468,7 +435,6 @@ function buildScene(res, g, pos, memPos) {
     ents.set(id, { id, pos: p, sprite, size, color, n: fn.n_memories, label: fn.label, visible: !!vis });
   }
 
-  // memories: inside the sphere when they have a visible entity link, else on the ring
   const sphereMems = [], ringMems = [];
   for (const n of filtered.nodes) {
     if (n.kind !== "memory") continue;
@@ -479,12 +445,10 @@ function buildScene(res, g, pos, memPos) {
   const memPoints = makePoints(sphereMems, root, objects);
   const ringPoints = makePoints(ringMems, ringGroup, objects);
 
-  // memory <-> entity lines
   const segs = [];
   for (const m of sphereMems) for (const id of m.links) segs.push({ mem: m.id, ent: id, a: m.pos, b: ents.get(id).pos });
   const lines = makeSegments(segs.map((s) => [s.a, s.b]), root, objects);
 
-  // relations: great-circle arcs along the surface
   const arcs = [], arcPts = [];
   for (const e of filtered.edges) {
     if (e.kind !== "relation" || !ents.has(e.source) || !ents.has(e.target)) continue;
@@ -497,7 +461,6 @@ function buildScene(res, g, pos, memPos) {
   }
   const arcLines = makeSegments(arcPts, root, objects);
 
-  // neighbourhoods, for hover and selection
   const nbrs = new Map();
   const link = (x, y) => { (nbrs.get(x) || nbrs.set(x, new Set()).get(x)).add(y); };
   for (const s of segs) { link(s.mem, s.ent); link(s.ent, s.mem); }
@@ -509,7 +472,7 @@ function buildScene(res, g, pos, memPos) {
             sphereIndex: new Map(sphereMems.map((m, i) => [m.id, i])), ringIndex: new Map(ringMems.map((m, i) => [m.id, i])) };
   if (selectedId && !info.has(selectedId)) { selectedId = null; closePanel(); }
   if (hoverId && !info.has(hoverId)) hoverId = null;
-  if (panelId && info.has(panelId)) openPanel(panelId);   // rebuild with the new data
+  if (panelId && info.has(panelId)) openPanel(panelId);
   computeSearch();
   applyLook();
 }
@@ -550,13 +513,9 @@ function makeSegments(pairs, parent, objects) {
   return seg;
 }
 
-// ---------- look: trust, hover, selection, search ----------
 function focusId() { return hoverId || selectedId; }
 
-// Layers around the focus: id -> 0 (the focus), 1 or 2. One layer is one step out through a memory or a
-// relation: an entity's layer holds its memories, the entities those memories mention, and its relation
-// neighbours; a memory's layer holds its entities. Hover shows one layer; the selected item shows two.
-let levels = null;   // cached by applyLook: Map id -> level, or null when nothing is lit
+let levels = null;
 function layersAround(focus, depth) {
   const level = new Map([[focus, 0]]);
   let frontier = [focus];
@@ -567,7 +526,7 @@ function layersAround(focus, depth) {
     for (const x of frontier) {
       for (const y of nb(x)) {
         visit(y);
-        if (!world.ents.has(y)) for (const z of nb(y)) visit(z);   // a memory brings its entities into the layer
+        if (!world.ents.has(y)) for (const z of nb(y)) visit(z);
       }
     }
     frontier = next;
@@ -588,7 +547,6 @@ function applyLook() {
   levels = computeLevels();
   const lit = levels;
   const lvl = (id) => (lit ? (lit.has(id) ? lit.get(id) : -1) : 0);
-  // full brightness for the focus and layer 1, a little softer for layer 2, dim for the rest
   const strength = (id) => { const l = lvl(id); return l < 0 ? DIM : l === 2 ? 0.6 : 1; };
   for (const e of world.ents.values()) {
     if (!e.visible) continue;
@@ -608,7 +566,6 @@ function applyLook() {
   paintPoints(world.memPoints, world.sphereMems);
   paintPoints(world.ringPoints, world.ringMems);
 
-  // a line is lit, in its entity's colour, when both its ends are lit; brighter nearer the focus
   const lineColor = lin(LINE_COLOR), lc = world.lines.geometry.getAttribute("color");
   world.segs.forEach((sg, i) => {
     const a = lvl(sg.mem), b = lvl(sg.ent);
@@ -631,7 +588,6 @@ function applyLook() {
   ac.needsUpdate = true;
 }
 
-// ---------- search: entity name or alias, over the filtered view ----------
 function matches(n, q) {
   if (n.kind !== "entity") return false;
   if ((n.label || "").toLowerCase().includes(q)) return true;
@@ -645,7 +601,6 @@ function computeSearch() {
   for (const n of world.info.values()) if (n.kind === "entity" && matches(n, q)) searchHits.add(n.id);
 }
 
-// ---------- per-frame ----------
 const v3 = new THREE.Vector3();
 function worldPosOf(id) {
   if (!world) return null;
@@ -680,8 +635,6 @@ function updateLabels() {
   let used = 0;
   if (world) {
     const f = focusId(), lit = levels;
-    // the focus (or the search hits) always get a label; then layer 1, layer 2 and the most-linked
-    // entities, each only where it doesn't collide with one already placed
     const forced = [];
     const layered = [];
     if (f && lit) {
@@ -716,7 +669,7 @@ function updateLabels() {
       const p = worldPosOf(id).clone();
       const isForced = forced.includes(id);
       const front = p.dot(CAM_DIR);
-      if (front <= 0.05 && !isForced) continue;   // front hemisphere only
+      if (front <= 0.05 && !isForced) continue;
       if (front <= -0.2 && isForced && id !== f) continue;
       const l = lit && lit.has(id) ? lit.get(id) : -1;
       labelStrength = !lit || isForced || l === 1 ? 1 : l === 2 ? 0.75 : DIM * 3;
@@ -744,21 +697,16 @@ function frame(t) {
     else ringAngle = anim.from + (anim.to - anim.from) * e;
     if (k >= 1) { const done = anim.done; anim = null; done && done(); }
   } else if (drag) {
-    // rotation applied in the pointer handler
   } else if (spinVel.w > 1e-6) {
     root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(spinVel.axis, spinVel.w * dt));
     spinVel.w *= Math.exp(-dt / 350);
   }
-  // Auto-rotate pauses for the sphere's own items (hover, an open panel, drag, inertia, a focus turn), never
-  // for the ring's. It eases out at once and back in after RESUME_MS.
   const spinOn = autoOn && !(drag && drag.moved && drag.mode === "sphere") && !(anim && anim.kind === "root") && spinVel.w <= 1e-6 && !pausesSphere(hoverId) && !pausesSphere(panelId) &&
     now >= resumeAt;
   spinGain = ease(spinGain, spinOn ? 1 : 0, dt);
   if (spinGain > 1e-3) {
     root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (spinGain * SPIN * dt) / 1000));
   }
-  // The ring stops while one of its dots is hovered or selected, while a panel is open, with auto-rotate off,
-  // and under reduced motion; dragging the sphere doesn't stop it.
   const ringDragged = drag && drag.mode === "ring" && drag.moved;
   if (!ringDragged && Math.abs(ringVel) > 1e-7) {
     ringAngle += ringVel * dt;
@@ -781,16 +729,12 @@ function frame(t) {
   }
   renderer.render(scene, camera);
   updateLabels();
-  // things drift under a resting pointer: re-pick so hovering doesn't need the mouse to move
   if (pointer && !drag && !anim) {
     const r = stage.getBoundingClientRect();
     setHover(pick(pointer.clientX - r.left, pointer.clientY - r.top), pointer);
   }
   raf = requestAnimationFrame(frame);
 }
-// ---------- grabbing the ring ----------
-// Where the pointer's ray meets the ring's plane (y = 0), as an angle about the vertical axis; null when the
-// ray misses the plane (pointing above the horizon).
 const raycaster = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function groundAngle(px, py) {
   const ndc = new THREE.Vector2((px / stage.clientWidth) * 2 - 1, 1 - (py / stage.clientHeight) * 2);
@@ -798,8 +742,6 @@ function groundAngle(px, py) {
   const hit = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
   return hit && hit.lengthSq() > 0.04 ? Math.atan2(hit.z, hit.x) : null;
 }
-// Whether a screen point lies on the ring's band: within a few pixels of the ring's outline, where the ring
-// is outside the sphere's disc or passes in front of it.
 function onRing(px, py) {
   if (!world || !world.ringMems.length) return false;
   const centre = toScreen(new THREE.Vector3());
@@ -826,7 +768,6 @@ function cursorFor() {
   const r = stage.getBoundingClientRect();
   return onRing(pointer.clientX - r.left, pointer.clientY - r.top) ? "grab" : "";
 }
-// Turns the ring so the point under the pointer follows it (a ring dot at world angle w sits at a - ringAngle).
 function dragRing(ev, dx) {
   const r = stage.getBoundingClientRect();
   const now = performance.now(), dtm = Math.max(1, now - drag.t);
@@ -838,7 +779,7 @@ function dragRing(ev, dx) {
     if (delta < -Math.PI) delta += 2 * Math.PI;
     delta = -delta;
   } else {
-    delta = (dx * Math.PI) / stage.clientWidth;   // above the horizon: plain horizontal drag
+    delta = (dx * Math.PI) / stage.clientWidth;
   }
   drag.angle = angle;
   ringAngle += delta;
@@ -856,7 +797,6 @@ function ease(gain, target, dt) {
 }
 function kick() { if (shown && renderer && !raf) { lastT = 0; raf = requestAnimationFrame(frame); } }
 
-// ---------- picking (front-most hit within a few pixels) ----------
 function pick(px, py) {
   if (!world) return null;
   let best = null, bestDepth = Infinity;
@@ -914,7 +854,7 @@ function wirePointer() {
   const el = renderer.domElement;
   el.addEventListener("pointerdown", (ev) => {
     if (ev.button !== 0) return;
-    try { el.setPointerCapture(ev.pointerId); } catch (err) { /* not an active pointer: drag without capture */ }
+    try { el.setPointerCapture(ev.pointerId); } catch (err) { }
     const r = stage.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
     const hit = pick(px, py);
     const mode = isRing(hit) || (!hit && onRing(px, py)) ? "ring" : "sphere";
@@ -963,11 +903,11 @@ function wirePointer() {
     const d = drag;
     drag = null;
     if (d.mode === "ring") {
-      if (performance.now() - d.t > 80) ringVel = 0;   // released after holding still: no fling
+      if (performance.now() - d.t > 80) ringVel = 0;
       if (d.moved) { ringResumeAt = performance.now() + RESUME_MS; return; }
       ringVel = 0;
     } else {
-      if (d.moved) resumeAt = performance.now() + RESUME_MS;   // a click alone never paused the spin
+      if (d.moved) resumeAt = performance.now() + RESUME_MS;
       if (performance.now() - d.t > 80) spinVel.w = 0;
       if (d.moved) return;
       spinVel.w = 0;
@@ -985,9 +925,7 @@ function wirePointer() {
   }, { passive: false });
 }
 
-// ---------- focus and panel ----------
 function faceQuat(dir) {
-  // yaw then pitch, so the picture stays upright: rotates `dir` onto +z, then up to the camera's direction
   const yaw = Math.atan2(dir.x, dir.z), pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
   return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch - CAM_ELEV)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw));
@@ -1001,7 +939,6 @@ function focus(id) {
   const after = () => openPanel(id);
   const ri = world.ringIndex.get(id);
   if (ri !== undefined) {
-    // the ring turns the shortest way to bring the dot to the front centre; the sphere doesn't move
     const target = world.ringMems[ri].angle - Math.PI / 2;
     let delta = (target - ringAngle) % (2 * Math.PI);
     if (delta > Math.PI) delta -= 2 * Math.PI;
@@ -1038,7 +975,6 @@ function closePanel() {
   while (panelBody.firstChild) panelBody.removeChild(panelBody.firstChild);
 }
 
-// ---------- data ----------
 function resetView() {
   camDist = HOME_DIST;
   spinVel.w = 0;
@@ -1054,7 +990,7 @@ async function accept(res, mine) {
   if (!same) {
     G.setStatus("laying out…");
     pos = await runLayout(g, cache.pos, () => mine !== seq);
-    if (!pos) return;   // a newer request took over
+    if (!pos) return;
     G.setStatus("");
   }
   pos = separate(g, pos);
@@ -1079,7 +1015,6 @@ function resetLayout() {
   return request().then((ok) => { if (ok) G.setStatus("layout recomputed"); });
 }
 
-// ---------- the tab's hooks ----------
 let loaded = false;
 const view = {
   show() {
@@ -1109,7 +1044,6 @@ const view = {
   },
   escape() { selectedId = null; closePanel(); applyLook(); },
   focus,
-  // Read-only state for checking the view from outside (screenshots and evaluate_js); changes nothing.
   inspect(id) {
     const out = {
       shown, autoOn, reduced: reduced.matches, camDist, ringAngle, hoverId, selectedId, panelId,
@@ -1121,7 +1055,6 @@ const view = {
       layers: levels ? [0, 1, 2].map((l) => [...levels.values()].filter((x) => x === l).length) : null,
     };
     if (id === "*closest" && world) {
-      // the two entities whose dots come closest, as distance / (size a + size b)
       const es = [...world.ents.values()];
       let best = null;
       for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
@@ -1143,7 +1076,6 @@ const view = {
   },
 };
 
-// The page shell (graph.html / graph.js) provides the stage and window.remGraph; without them, stay inert.
 if (G && typeof G.registerView === "function" && stage) {
   $("sphere-autorotate").checked = autoOn;
   $("sphere-autorotate").addEventListener("change", (e) => { autoOn = e.target.checked; resumeAt = 0; });

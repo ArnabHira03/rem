@@ -30,11 +30,9 @@ class RemService:
         self.ingest_store = IngestStore(self.memory.db, cfg.daemon, clock)
         self.started_at = time.time()
 
-    # memories
     async def add(self, text: str, *, scope: Scope, cwd: Path | None, provenance: Provenance,
                   status: Status, source: str, actor: str):
         project = await asyncio.to_thread(resolve_project, cwd) if scope == Scope.PROJECT and cwd is not None else None
-        # anything an agent writes over MCP is its claim until the user confirms it
         return await self.store.run(self.memory.add, text, scope=scope, cwd=cwd, project=project, provenance=provenance,
                                     status=status, source=source, actor=actor, agent_claim=actor == "mcp")
 
@@ -46,7 +44,7 @@ class RemService:
 
     async def list(self, *, scope: Scope | None, status: Status | None, project_id: int | None,
                    cwd: Path | None = None):
-        if cwd is not None:  # only cwd's project's memories (project_root is filesystem-only)
+        if cwd is not None:
             return await self.store.run(self.memory.list_for, cwd, scope=scope, status=status)
         return await self.store.run(self.memory.list, scope=scope, status=status, project_id=project_id)
 
@@ -80,6 +78,8 @@ class RemService:
         return await self.store.run(self.memory.delete, id, actor=actor)
 
     async def confirm(self, id: str, *, actor: str):
+        if actor != "cli":
+            raise ValueError("only the rem CLI can confirm a memory")
         return await self.store.run(self.memory.confirm, id, actor=actor)
 
     async def request_confirmation(self, id: str, *, actor: str, cwd: Path | None = None):
@@ -88,13 +88,11 @@ class RemService:
     async def history(self, id: str):
         return await self.store.run(self.memory.history, id)
 
-    # ingestion
     async def ingest(self, source: str, session_id: str, cwd: Path | None, turns: list[Turn],
                      enqueue: bool = True):
         project = await asyncio.to_thread(resolve_project, cwd) if cwd is not None else None
         return await self.store.run(self.ingest_store.ingest, source, session_id, cwd, turns, enqueue, project)
 
-    # reembed (store thread: one call, so no write lands between the copy and the switch)
     async def reembed(self, model: str) -> dict:
         res = await self.store.run(reembed_mod.run, self.memory, model)
         return {"collection": res.collection, "count": res.count}

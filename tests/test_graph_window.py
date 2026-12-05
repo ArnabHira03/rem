@@ -59,7 +59,6 @@ def test_render_html_is_self_contained():
     assert '<script type="module">\n' + (STATIC / "sphere.js").read_text(encoding="utf-8") in html
     for bad in ('src="http', 'href="http', "<script src=", "<link ", 'from "http', "from 'http", 'import("http'):
         assert bad not in html
-    # the import map comes before the module that uses it, and no marker is left behind
     assert html.index('<script type="importmap">') < html.index('<script type="module">')
     for marker in ("<!-- @importmap -->", "<!-- @style -->", "<!-- @scripts -->"):
         assert marker not in html
@@ -162,7 +161,6 @@ def test_page_never_uses_innerhtml(name):
 def test_sphere_layout_is_deterministic_and_read_only():
     text = (STATIC / "sphere.js").read_text(encoding="utf-8")
     assert "Math.random" not in text
-    # the only Api method the Sphere calls is the read-only sphere()
     assert re.findall(r"api\(\)\.(\w+)", text) == ["sphere"]
 
 
@@ -210,7 +208,7 @@ def test_api_initial_and_refresh():
     assert len(client.calls) == 1
 
     api.initial()
-    assert len(client.calls) == 1  # cached
+    assert len(client.calls) == 1
 
     filtered = api.sphere(first["filters"])["filtered"]
     assert "mem:m1" in node_ids(filtered)
@@ -298,7 +296,7 @@ def test_api_jobs_and_job():
     for bad in ("x", "", None, True, 1.5, "-3"):
         with pytest.raises(ValueError):
             api.job(bad)
-    assert len(client.calls) == n  # nothing invalid reaches the client
+    assert len(client.calls) == n
 
 
 def test_window_module_imports_without_qt():
@@ -348,7 +346,7 @@ def listening_unix(short_dir):
     def make(name):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.bind(str(short_dir / name))
-        s.listen(16)  # probes connect without being accepted: leave room in the backlog
+        s.listen(16)
         socks.append(s)
         return short_dir / name
 
@@ -366,7 +364,7 @@ def test_dead_x_display_is_refused_before_qt(monkeypatch, short_dir):
     from rem.graph import window
 
     _no_display_env(monkeypatch)
-    monkeypatch.setattr(window, "X11_SOCKET_DIR", short_dir)  # nothing listens at short_dir/X7
+    monkeypatch.setattr(window, "X11_SOCKET_DIR", short_dir)
     monkeypatch.setenv("DISPLAY", ":7")
     monkeypatch.setattr(window, "import_webview", lambda: pytest.fail("Qt must not be touched"))
     with pytest.raises(RuntimeError, match=r"cannot reach the X display :7"):
@@ -403,7 +401,7 @@ def test_x_display_reachable_over_tcp(monkeypatch):
 def test_unparseable_display_is_let_through():
     from rem.graph import window
 
-    assert window._x11_reachable("not-a-display")  # unknown form: let Qt decide
+    assert window._x11_reachable("not-a-display")
 
 
 def test_wayland_display_checked_by_socket(monkeypatch, short_dir, listening_unix):
@@ -416,7 +414,7 @@ def test_wayland_display_checked_by_socket(monkeypatch, short_dir, listening_uni
     assert window._display_problem() is None
     monkeypatch.setenv("WAYLAND_DISPLAY", "wl-gone")
     assert window._display_problem() == "cannot reach the Wayland display wl-gone"
-    monkeypatch.setenv("WAYLAND_DISPLAY", str(short_dir / "wl-test"))  # absolute path form
+    monkeypatch.setenv("WAYLAND_DISPLAY", str(short_dir / "wl-test"))
     assert window._display_problem() is None
 
 
@@ -429,7 +427,7 @@ def test_dead_wayland_with_live_x_is_let_through(monkeypatch, short_dir, listeni
     monkeypatch.setattr(window, "X11_SOCKET_DIR", short_dir)
     listening_unix("X3")
     monkeypatch.setenv("DISPLAY", ":3")
-    assert window._display_problem() is None  # Qt falls back to X (XWayland)
+    assert window._display_problem() is None
 
 
 def test_qt_platform_override_skips_the_check(monkeypatch):
@@ -469,7 +467,7 @@ def test_api_sphere_returns_both_views_from_one_snapshot():
     assert out["generated_at"] == "first"
     assert len(client.calls) == 1
     api.sphere(SPHERE_FILTERS)
-    assert len(client.calls) == 1  # cached, like Api.initial
+    assert len(client.calls) == 1
     api.refresh(SPHERE_FILTERS)
     again = api.sphere(SPHERE_FILTERS)
     assert again["generated_at"] == "second" and len(client.calls) == 2
@@ -497,8 +495,8 @@ def test_api_sphere_filtered_view_is_a_subset_with_memories_on():
     f_nodes, f_edges = _ids(out["filtered"])
     full_nodes, full_edges = _ids(out["full"])
     assert f_nodes <= full_nodes and f_edges <= full_edges
-    assert "mem:m1" in f_nodes and "mem:m3" in f_nodes  # memories are always in the view
-    assert "ent:qdrant" not in f_nodes and "mem:m2" not in f_nodes  # project 1 is filtered out
+    assert "mem:m1" in f_nodes and "mem:m3" in f_nodes
+    assert "ent:qdrant" not in f_nodes and "mem:m2" not in f_nodes
 
 
 @pytest.mark.parametrize("bad", [
@@ -541,7 +539,7 @@ def test_run_window_loads_the_page_from_a_private_temporary_file(monkeypatch):
     assert "html" not in seen
     assert seen["url"].startswith("file://")
     assert seen["text"] == window.render_html()
-    assert len(seen["text"].encode("utf-8")) > 2 * 1024 * 1024  # why html= can't be used
+    assert len(seen["text"].encode("utf-8")) > 2 * 1024 * 1024
     assert seen["mode"] == 0o700
-    assert not seen["page"].exists()  # removed when the window closes
+    assert not seen["page"].exists()
     assert seen["background_color"] == window.BACKGROUND

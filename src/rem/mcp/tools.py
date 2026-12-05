@@ -17,6 +17,7 @@ from rem.client import DaemonUnavailable, RemClient, ensure_daemon
 from rem.config import RemConfig
 from rem.errors import MemoryNotFound, RemError
 from rem.format import history_line, memory_line, search_line
+from rem.ids import canonical_memory_id
 from rem.mcp.protocol import Tool, ToolResult, serve
 from rem.projects import project_root
 
@@ -90,7 +91,7 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
                 return ToolResult(fn(args))
             except MemoryNotFound as e:
                 return ToolResult(f"No memory with id {e.memory_id}", is_error=True)
-            except (ValueError, RemError) as e:  # daemon `invalid`, bad arguments, daemon down
+            except (ValueError, RemError) as e:
                 return ToolResult(str(e), is_error=True)
         return handler
 
@@ -113,7 +114,6 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         if scope == "project" and not has_project:
             raise ValueError(f"no project detected: rem mcp is running in {cwd}, which is not in a git repository; "
                              "only the current repository's project memories can be listed")
-        # the daemon keeps only cwd's project's project memories; outside a repository there are none
         rows = get_client().list(scope, status, cwd=cwd)
         if not has_project:
             rows = [m for m in rows if m["scope"] != "project"]
@@ -124,15 +124,13 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         text = a.str("text", required=True)
         scope = a.str("scope", choices=SCOPES, default="global")
         if scope == "project" and not in_project():
-            # the server's cwd may be / or $HOME: never invent a project from it
             raise ValueError(f"project scope needs a git repository; rem mcp is running in {cwd}")
         m = get_client().add(text, scope, cwd, provenance="assistant_generated", status="unverified",
                              source="mcp", actor="mcp")
         return "Saved as unverified (the user can confirm it): " + memory_line(m)
 
     def confirm_memory(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
-        # never POST /confirm: an agent's word is not the user's, so this only asks the extractor to check
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         m = get_client().request_confirmation(id_, actor="mcp", cwd=cwd)
         if m["status"] == "verified":
             return "Already verified: " + memory_line(m)
@@ -140,19 +138,18 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
 
     def update_memory(args: dict) -> str:
         a = _Args(args, {"id", "text"})
-        id_ = a.str("id", required=True)
+        id_ = canonical_memory_id(a.str("id", required=True))
         text = a.str("text", required=True)
-        # an agent's edit is an agent's claim: it must not keep a user-confirmed memory verified
         m = get_client().update(id_, text, actor="mcp", unverify=True)
         return "Updated (now unverified until the user confirms): " + memory_line(m)
 
     def delete_memory(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         get_client().delete(id_, actor="mcp")
         return f"Deleted {id_}"
 
     def memory_history(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         return "\n".join(history_line(h) for h in get_client().history(id_))
 
     return [
@@ -235,8 +232,8 @@ def run_mcp(cfg: RemConfig) -> int:
     cwd = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     try:
         return serve(build_tools(_LazyClient(cfg), cwd), sys.stdin, sys.stdout, instructions=INSTRUCTIONS)
-    except BrokenPipeError:  # the client closed the pipe: a normal way to end
-        try:  # keep the interpreter's final stdout flush from reporting the broken pipe
+    except BrokenPipeError:
+        try:
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         except OSError:
             pass

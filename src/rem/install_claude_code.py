@@ -94,12 +94,11 @@ def _write(path: Path, data: dict) -> None:
     if path.exists():
         mode = path.stat().st_mode & 0o777
         backup = _backup_path(path)
-        if not backup.exists():  # the first backup is the user's pre-rem settings: keep it
-            # created with the original's mode from the start: no window where it is umask-readable
+        if not backup.exists():
             fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
             try:
                 with os.fdopen(fd, "wb") as f:
-                    os.fchmod(f.fileno(), mode)  # os.open's mode is still masked by the umask
+                    os.fchmod(f.fileno(), mode)
                     f.write(path.read_bytes())
             except BaseException:
                 backup.unlink(missing_ok=True)
@@ -120,7 +119,7 @@ def _write(path: Path, data: dict) -> None:
 
 
 def _apply(path: Path, compute, dry_run: bool, done: str, noop: str, check=False) -> str:
-    path = path.resolve()  # a symlinked settings file: write the real target, keep the link
+    path = path.resolve()
     original = _read(path)
     if check:
         hooks = original.get("hooks")
@@ -171,7 +170,7 @@ def installed_where(cwd: Path | None = None) -> list[str]:
     try:
         if _has_marker(settings_path(True, cwd or Path.cwd())):
             where.append("project")
-    except OSError:  # e.g. the current directory was deleted: the project is unknown
+    except OSError:
         pass
     return where
 
@@ -204,7 +203,7 @@ def register_mcp(scope: Literal["user", "local"], cwd: Path, *, dry_run=False,
     if dry_run:
         return "would run:\n" + _line(_remove_argv(claude, scope)) + "\n" + _line(_add_argv(claude, scope))
     try:
-        run(_remove_argv(claude, scope), cwd=cwd, capture_output=True, text=True, timeout=MCP_TIMEOUT)  # may not exist yet
+        run(_remove_argv(claude, scope), cwd=cwd, capture_output=True, text=True, timeout=MCP_TIMEOUT)
         r = run(_add_argv(claude, scope), cwd=cwd, capture_output=True, text=True, timeout=MCP_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as e:
         return f"could not add rem's MCP server: {e}"

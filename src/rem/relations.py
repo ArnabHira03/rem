@@ -18,7 +18,6 @@ __all__ = [
 
 RELATION_NS = uuid.UUID("7a3cd350-88a3-41ae-b0a6-3c15c92209c4")
 
-# Strongest first.
 _PROVENANCE_STRENGTH = [
     Provenance.USER_CONFIRMED,
     Provenance.USER_ASSERTED,

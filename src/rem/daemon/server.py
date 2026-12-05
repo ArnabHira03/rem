@@ -26,7 +26,7 @@ from rem.projects import resolve_project
 from rem.spool import drain_spool, spool_count
 
 EXIT_OK, EXIT_ALREADY_RUNNING, EXIT_CONFIG = 0, 2, 3
-SPOOL_POLL_SECONDS = 30  # a hook that timed out spools without starting a daemon: pick its turns up while running
+SPOOL_POLL_SECONDS = 30
 
 log = logging.getLogger("rem.daemon")
 
@@ -42,7 +42,7 @@ class _Server(uvicorn.Server):
 
 def run_daemon(cfg: RemConfig, handler: JobHandler | None = None) -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    os.umask(0o077)  # socket, lock and data files are private to this user
+    os.umask(0o077)
     try:
         sock = cfg.socket_path
     except ValueError as e:
@@ -56,13 +56,12 @@ def run_daemon(cfg: RemConfig, handler: JobHandler | None = None) -> int:
         log.error("%s", e)
         return EXIT_ALREADY_RUNNING
     try:
-        # We hold the lock, so any socket file here was left by a crashed daemon.
         sock.unlink(missing_ok=True)
         sock.parent.mkdir(parents=True, exist_ok=True)
         llm = None
         try:
             if handler is None:
-                llm = create_llm(cfg.llm)  # raises before any network call if remote is not allowed
+                llm = create_llm(cfg.llm)
                 if llm is not None:
                     handler = ExtractionHandler(llm, cfg.extraction)
             service = RemService(cfg)
@@ -86,16 +85,16 @@ def run_daemon(cfg: RemConfig, handler: JobHandler | None = None) -> int:
         lock.release()
 
 
-_spool_failures: dict[str, int] = {}  # per-file ingest failure counts, kept for the daemon process's lifetime
+_spool_failures: dict[str, int] = {}
 
 
 def _drain(service: RemService, cfg: RemConfig) -> None:
     """Ingest turns that hooks spooled while the daemon was down (blocking; runs the ingest on the store thread)."""
 
     def ingest(body: dict) -> None:
-        b = IngestBody.model_validate(body)  # same validation as POST /ingest; ValueError -> spool/bad/
+        b = IngestBody.model_validate(body)
         cwd = b.cwd_path()
-        project = resolve_project(cwd) if cwd is not None else None  # git runs here, not on the store thread
+        project = resolve_project(cwd) if cwd is not None else None
         service.store.call(service.ingest_store.ingest, b.source, b.session_id, cwd,
                            b.turns_for_ingest(), b.enqueue, project)
 
@@ -114,14 +113,13 @@ async def _drain_periodically(server: uvicorn.Server, service: RemService, cfg: 
         if spool_count(cfg.data_dir):
             try:
                 await loop.run_in_executor(None, _drain, service, cfg)
-            except Exception as e:  # keep serving; the next round retries
+            except Exception as e:
                 log.error("spool drain failed: %s", type(e).__name__)
         await asyncio.sleep(SPOOL_POLL_SECONDS)
 
 
 async def _serve(service: RemService, cfg: RemConfig, handler: JobHandler | None) -> None:
     sock = cfg.socket_path
-    # Bind the socket ourselves: uvicorn's own uds= path chmods it to 0666 after binding.
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(str(sock))
     os.chmod(sock, 0o600)
@@ -138,7 +136,7 @@ async def _serve(service: RemService, cfg: RemConfig, handler: JobHandler | None
     late_drain = asyncio.create_task(_drain_periodically(server, service, cfg))
     log.info("listening on %s (pid %d)", sock, os.getpid())
     try:
-        await server.serve(sockets=[listener])  # returns once a signal sets should_exit
+        await server.serve(sockets=[listener])
     finally:
         late_drain.cancel()
         stop.set()

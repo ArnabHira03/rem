@@ -7,7 +7,7 @@ from pydantic import BaseModel, ValidationError
 from rem.errors import LLMError
 from rem.llm.base import LLM
 from rem.entities import normalize_name
-from rem.models import (  # noqa: F401  (re-exported)
+from rem.models import (  # noqa: F401
     ENTITY_TYPES,
     RELATION_TYPES,
     Candidate,
@@ -114,7 +114,7 @@ Respond with JSON: {"facts": [{"text": ..., "scope": ..., "origin": ..., "restat
 "relations": [{"source": ..., "type": ..., "target": ...}]}]}"""
 
 
-MAX_TURN_CHARS = 4000  # per turn sent to the LLM: a pasted log or file must not blow up the prompt
+MAX_TURN_CHARS = 4000
 
 
 def clip_turn(text: str, limit: int = MAX_TURN_CHARS) -> str:
@@ -129,7 +129,6 @@ def render_turn(t: Turn) -> str:
     """One prompt line per turn: "role: content", redacted and clipped. The content's own line breaks
     are indented, so a turn can't fake a line of its own (an assistant reply containing
     "\nuser: yes" stays visibly inside the assistant's turn)."""
-    # redact before clipping, so a cut can't leave half a secret the patterns no longer match
     body = clip_turn(redact(t.content)).replace("\r", "")
     return f"{t.role}: " + "\n    ".join(body.split("\n"))
 
@@ -174,7 +173,6 @@ def extract(
             log.warning("dropping invalid extracted fact #%d (%s): %s: %s", n, _fingerprint(item.get("text")),
                         ".".join(str(p) for p in err["loc"]), err["msg"])
             continue
-        # The schema requires "restates", but a lenient provider may omit it: missing means null.
         mentions = _mentions(item.get("entities"), n)
         candidates.append(cand.model_copy(update={
             "restates": _resolve(item.get("restates"), related, n),
@@ -248,11 +246,6 @@ def _fingerprint(text) -> str:
     return f"{len(text)} chars, sha256 {hashlib.sha256(text.encode()).hexdigest()[:12]}"
 
 
-# ---- confirmation of memories an agent asked about (MCP confirm_memory) -------------------------
-#
-# A separate, narrow call: the extraction prompt never sees the agent's claims, so they can't leak
-# into "facts", and this call's output can only ever confirm, never create, a memory. Its quotes are
-# then checked literally against the user's turns (trust.quote_in_user_turns).
 
 CONFIRM_SCHEMA: dict = {
     "type": "object",
@@ -289,13 +282,10 @@ Respond with JSON: {"confirmations": [{"id": ..., "quote": ...}]}"""
 
 
 def build_confirm_prompt(turns: list[Turn], context: list[Turn], pending: list[MemoryRecord]) -> tuple[str, str]:
-    # the assistant's last message before this job is what a bare "yes" answers; what the assistant
-    # says after the user's last message can't be what the user agreed to, so it is left out
     before = next((t for t in reversed(context) if t.role == "assistant"), None)
     last_user = max(i for i, t in enumerate(turns) if t.role == "user")
     shown = ([before] if before is not None else []) + turns[: last_user + 1]
     convo = "\n".join(render_turn(t) for t in shown)
-    # as JSON strings: a fact (agent-written) can't add lines or sections to the prompt
     facts = "\n".join(f"[{i}] {json.dumps(redact(m.text), ensure_ascii=False)}" for i, m in enumerate(pending))
     return CONFIRM_SYSTEM_PROMPT, f"## Conversation\n{convo}\n\n## Facts awaiting the user's confirmation\n{facts}\n"
 

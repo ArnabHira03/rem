@@ -71,7 +71,7 @@ def test_linked_memory_is_boosted_by_exactly_entity_boost(mem):
 def test_entity_not_named_in_the_query_gives_no_boost_even_with_the_query_vector(mem):
     a = add(mem, "the build uses tabs for indentation")
     before = scores(mem, "build indentation")
-    link_entity(mem, [a.id], "thing", vector_of="build indentation")  # cosine 1.0 with the query
+    link_entity(mem, [a.id], "thing", vector_of="build indentation")
     assert scores(mem, "build indentation") == pytest.approx(before)
 
 
@@ -81,7 +81,7 @@ def test_entity_name_matches_whole_words_only(mem):
     assert a.id in named and a.id in other
     link_entity(mem, [a.id], "uv")
     assert scores(mem, "which version of uv")[a.id] == pytest.approx(named[a.id] + ENTITY_BOOST)
-    assert scores(mem, "the uvicorn version") == pytest.approx(other)  # "uv" is not a word of "uvicorn"
+    assert scores(mem, "the uvicorn version") == pytest.approx(other)
 
 
 def test_entity_name_with_punctuation_matches(mem):

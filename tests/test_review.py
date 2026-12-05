@@ -155,7 +155,6 @@ def test_relation_not_written():
 
 
 def test_relation_not_written_skipped_after_delete_or_edit():
-    # rem delete and a text-changing update unlink the memory's relations: that is not a lost write
     mid = memory_id("Uses tmux", Scope.GLOBAL, None, "job:7")
     c = cand("Uses tmux", relations=[{"source": "a", "type": "uses", "target": "b"}])
     deleted = rows([c], history=[hist("ADD", mid)], memories_now={mid: None})
@@ -169,8 +168,6 @@ def test_relation_not_written_skipped_after_delete_or_edit():
 
 
 def test_duplicate_credits_the_most_trusted_copy():
-    # Memory._collapse_duplicates keeps the first verified copy of a (text, scope) group, at the
-    # group's first position; review credits that copy and shows the others as duplicates
     now = {"m1": {"id": "m1", "text": "Uses tmux", "status": "verified", "provenance": "user_asserted"}}
     out = review_run(rows([cand("Uses tmux", origin="assistant"), cand("uses tmux", origin="user")],
                           history=[hist("CORROBORATE", "m1")], memories_now=now))
@@ -178,7 +175,6 @@ def test_duplicate_credits_the_most_trusted_copy():
     assert f[0]["outcome"] == {"kind": "none", "reason": "duplicate"}
     assert f[1]["outcome"] == {"kind": "corroborated", "memory_id": "m1", "memory_now": now["m1"]}
     assert out["run"]["n_corroborated"] == 1
-    # with no verified copy the first one stays the representative
     out = review_run(rows([cand("Prefers neovim"), cand("prefers neovim", origin="assistant")]))
     assert [x["outcome"]["reason"] for x in out["facts"]] == ["existing_or_skipped", "duplicate"]
 
@@ -193,7 +189,6 @@ def test_duplicate_group_pools_relations_for_the_rule():
 
 
 def test_add_falls_back_to_text_when_the_id_was_rederived():
-    # Memory.add derives uuid5(mid) when mid is taken (an updated memory kept the id of its old text)
     taken = memory_id("Uses tmux", Scope.GLOBAL, None, "job:7")
     other = memory_id("Uses tmux", Scope.SYSTEM, None, "job:7")
     a = {**hist("ADD", "rederived"), "new_value": "Uses tmux"}
@@ -202,7 +197,6 @@ def test_add_falls_back_to_text_when_the_id_was_rederived():
     assert out["facts"][0]["outcome"]["memory_id"] == other
     assert out["facts"][1]["outcome"]["memory_id"] == "rederived"
     assert taken != "rederived"
-    # each ADD row is credited at most once
     out = review_run(rows([cand("Uses tmux"), cand("Uses tmux", "system")], history=[a]))
     assert [x["outcome"]["kind"] for x in out["facts"]] == ["added", "none"]
 

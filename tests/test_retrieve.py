@@ -71,7 +71,6 @@ def test_keyword_score_is_normalized_by_the_best_keyword_hit():
 
 
 def test_keyword_only_hit_below_floor_is_dropped():
-    # a shared common word lifts the hybrid score, but the dense cosine is below the floor
     weak = rec("global")
     fused = fuse([(weak, 0.05)], {weak.id: 1.0})
     assert score_and_rank(fused, None, 10, NOW) == []
@@ -85,7 +84,6 @@ def test_no_keyword_hits_leaves_dense_scores_unchanged():
 def test_memory_linked_to_a_matched_entity_is_boosted():
     a, b = rec("global"), rec("global")
     ranked = score_and_rank(fuse([(a, 0.40), (b, 0.41)], {}, entity_memory_ids={a.id}), None, 10, NOW)
-    # hybrid 0.40 + ENTITY_BOOST, verified global (no adjustment), full recency bonus (created at NOW) 0.02
     assert ranked[0].record.id == a.id and ranked[0].score == pytest.approx(0.40 + ENTITY_BOOST + 0.02)
     assert ranked[0].semantic == pytest.approx(0.40)
 

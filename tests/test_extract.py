@@ -51,9 +51,9 @@ def test_prompt_clips_new_and_context_turns_but_not_memories():
 
 def test_prompt_redacts_before_clipping():
     secret = "sk-ant-" + "a" * 30
-    text = "x" * 1990 + f" {secret} " + "y" * 3000  # the secret straddles the 2000-char cut
+    text = "x" * 1990 + f" {secret} " + "y" * 3000
     _, u = build_prompt([Turn("user", text)], [], [])
-    assert "sk-ant-" not in u  # clipping first would leave a partial key the pattern no longer matches
+    assert "sk-ant-" not in u
     assert "[REDACTED" in u and "chars omitted" in u
 
 
@@ -97,7 +97,6 @@ def test_extract_missing_restates_key_means_null(caplog):
 
 
 def test_extract_keeps_duplicate_texts_for_apply_to_collapse():
-    # extract must not dedup first-wins: apply_candidates keeps the more trusted of the two.
     out = {"facts": [{"text": "Uses Fedora", "scope": "system", "origin": "assistant", "restates": None},
                      {"text": " uses  fedora ", "scope": "system", "origin": "user", "restates": None}]}
     cands = extract(FakeLLM([out]), T, [], [], 20).candidates

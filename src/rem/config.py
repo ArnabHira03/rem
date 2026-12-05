@@ -33,7 +33,7 @@ class EmbedderConfig(BaseModel):
     cache_dir: Path | None = None
 
 
-MAX_SOCKET_PATH_BYTES = 100  # AF_UNIX paths are limited to ~107 bytes on Linux
+MAX_SOCKET_PATH_BYTES = 100
 
 
 class DaemonConfig(BaseModel):
@@ -51,7 +51,7 @@ class LLMConfig(BaseModel):
     api_key_env: str | None = None
     timeout_seconds: float = 60
     effort: Literal["low", "medium", "high"] = "low"
-    think: bool | None = None  # openai/ollama: false sends reasoning_effort "none"; unset = model default
+    think: bool | None = None
     allow_remote: bool = False
 
     @model_validator(mode="after")
@@ -62,15 +62,15 @@ class LLMConfig(BaseModel):
 
 
 class ExtractionConfig(BaseModel):
-    restate_min_similarity: float = 0.75  # floor for an LLM "restates" link to count
+    restate_min_similarity: float = 0.75
     related_limit: int = 10
     max_candidates: int = 20
 
 
 class ClaudeCodeConfig(BaseModel):
     exclude: list[Path] = []
-    context_max_chars: int = Field(1600, ge=1, le=10000)  # Claude Code moves context over 10,000 chars to a file
-    hook_budget_seconds: float = Field(2.0, gt=0, le=9)  # below the installed 10 s hook timeout
+    context_max_chars: int = Field(1600, ge=1, le=10000)
+    hook_budget_seconds: float = Field(2.0, gt=0, le=9)
 
     @field_validator("exclude")
     @classmethod

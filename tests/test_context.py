@@ -29,7 +29,7 @@ def test_newest_first_within_section(mem):
     add(mem, "second fact")
     add(mem, "third fact")
     oldest = min(mem.list(), key=lambda r: r.updated_at)
-    mem.update(oldest.id, "first fact edited", actor="cli")  # bump oldest to newest
+    mem.update(oldest.id, "first fact edited", actor="cli")
     lines = mem.context(None, 1600).text.splitlines()[2:]
     assert lines[0] == "- first fact edited" and len(lines) == 3
 
@@ -100,7 +100,7 @@ def test_context_count_beyond_a_scroll_page(tmp_path, monkeypatch):
 def test_cap_never_leaves_a_dangling_title(mem):
     add(mem, "x" * 60)
     title = "About the user:"
-    cap = len(HEADER) + 1 + len(title) + 5  # header and title fit, the first fact does not
+    cap = len(HEADER) + 1 + len(title) + 5
     assert mem.context(None, cap) == ContextResult("", 0)
     add(mem, "short")
     for cap in range(len(HEADER), len(HEADER) + 200):

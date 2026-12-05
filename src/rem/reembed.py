@@ -127,8 +127,6 @@ def run(mem: Memory, model: str, batch: int = BATCH) -> ReembedResult:
     col = pending["collection"] if pending else _choose_collection(mem, f"rem_memories__{slug}")
     entity_col = _entity_target(mem, pending, slug)
     relation_col = _relation_target(mem, pending, slug)
-    # recorded before the copy, so a copy killed midway is resumed by the rerun (not orphaned), and
-    # finalize completes whatever is missing
     mem.db.set_meta(TARGET_KEY, json.dumps(
         {"collection": col, "slug": slug, "model": model, "entity_collection": entity_col,
          "relation_collection": relation_col}
@@ -161,20 +159,15 @@ def finalize(mem: Memory) -> str:
         raise ReembedError(f"the pending target {relation_col} is the active relation collection; nothing was switched")
     _sync(mem, old, col, lambda pts: _embed_into(mem, target, col, pts))
     if pending.get("entity_collection") != entity_col:
-        # a target recorded before M7 has no entity collection: record the one picked here (so a rerun after a
-        # failure resumes it, not orphans it), then the sync below creates it and copies every entity
         pending = {**pending, "entity_collection": entity_col}
         mem.db.set_meta(TARGET_KEY, json.dumps(pending))
     mem.vectors.create_col(entity_col, target.dims, sparse=False)
     _sync(mem, old_entity, entity_col, lambda pts: _embed_entities_into(mem, target, entity_col, pts))
     if pending.get("relation_collection") != relation_col:
-        # a target recorded before M8 has no relation collection: same resume-safe recording as for entities
         pending = {**pending, "relation_collection": relation_col}
         mem.db.set_meta(TARGET_KEY, json.dumps(pending))
     mem.vectors.create_col(relation_col, target.dims, sparse=False)
     _sync(mem, old_relation, relation_col, lambda pts: _embed_relations_into(mem, target, relation_col, pts))
-    # one transaction: a crash midway must not leave the store half switched (e.g. a new collection with
-    # the old embedder) or the target dropped before the switch; until it commits, finalize can rerun
     with mem.db.transaction():
         mem.db.set_meta(ACTIVE_COLLECTION_KEY, col)
         mem.db.set_meta(ACTIVE_ENTITY_COLLECTION_KEY, entity_col)

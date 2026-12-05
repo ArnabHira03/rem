@@ -40,8 +40,6 @@ def _turn(role: str, text: str, prompt_id) -> dict:
     content = redact(text)
     turn = {"role": role, "content": content}
     if prompt_id:
-        # One prompt can have several Stops (e.g. a Stop hook makes Claude continue): the same reply
-        # re-sent keeps its id (idempotent), a different continuation becomes a new turn.
         suffix = f":{hashlib.sha256(content.encode()).hexdigest()[:12]}" if role == "assistant" else ""
         turn["message_id"] = f"cc:{prompt_id}:{role}{suffix}"
     return turn
@@ -68,7 +66,7 @@ def handle_hook(payload: dict, cfg: RemConfig, client_factory=RemClient) -> str:
 
     session_id = payload.get("session_id")
     if not isinstance(session_id, str) or not session_id:
-        return ""  # nothing to file the turn under; the daemon would only reject it
+        return ""
     prompt_id = payload.get("prompt_id")
     match event:
         case "UserPromptSubmit":
@@ -79,7 +77,7 @@ def handle_hook(payload: dict, cfg: RemConfig, client_factory=RemClient) -> str:
         case "Stop":
             reply = payload.get("last_assistant_message") or ""
             turns, enqueue = ([_turn("assistant", reply, prompt_id)] if reply.strip() else []), True
-        case _:  # SessionEnd: flush any held prompt
+        case _:
             turns, enqueue = [], True
 
     body = {"source": SOURCE, "session_id": session_id, "cwd": cwd, "turns": turns, "enqueue": enqueue}
@@ -87,13 +85,11 @@ def handle_hook(payload: dict, cfg: RemConfig, client_factory=RemClient) -> str:
     try:
         client.ingest(**body)
     except ValueError:
-        raise  # the daemon rejected the body: spooling it would only quarantine it later
+        raise
     except Exception as e:
-        # Keep the turn for a later drain. A timeout is ambiguous (the daemon may have stored it);
-        # ingest is idempotent per message_id.
         try:
             write_spool(cfg.data_dir, body)
-        finally:  # a failed spool must not also keep the daemon down
+        finally:
             if isinstance(e, DaemonUnavailable) and not _timed_out(e):
                 start_daemon_background(cfg)
     return ""
@@ -150,7 +146,7 @@ def main(stdin=None, stdout=None) -> int:
     try:
         cfg = load_config()
     except BaseException:
-        return 0  # no reliable data dir to log into
+        return 0
     event = None
     try:
         payload = json.loads(stdin.read())
@@ -165,6 +161,6 @@ def main(stdin=None, stdout=None) -> int:
             except Exception:
                 _silence_stdout()
                 raise
-    except BaseException as e:  # KeyboardInterrupt and SystemExit too: the hook always exits 0
+    except BaseException as e:
         _log_error(cfg, event, e)
     return 0

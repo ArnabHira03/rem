@@ -13,7 +13,6 @@ def cand(text, origin, scope="global", evidence_source=None, restates=None):
                      restates=restates)
 
 
-# ---- add(project_id=..., evidence_source=...) --------------------------------
 
 
 def test_add_with_project_id(mem, tmp_path):
@@ -42,7 +41,6 @@ def test_add_stores_evidence_source(mem):
     assert r.evidence_source == "uname -r" and mem.get(r.id).evidence_source == "uname -r"
 
 
-# ---- apply_candidates ------------------------------------------------------------
 
 
 def test_apply_adds_user_fact_verified(mem):
@@ -147,7 +145,7 @@ def test_apply_replay_repairs_missing_add_history(mem, monkeypatch):
     with pytest.raises(RuntimeError):
         mem.apply_candidates([cand("Uses fish shell", "user")], job_key="job:3", **KW)
     monkeypatch.setattr(mem.db, "add_history", real)
-    assert len(mem.list()) == 1  # vector written, history missing
+    assert len(mem.list()) == 1
 
     res = mem.apply_candidates([cand("Uses fish shell", "user")], job_key="job:3", **KW)
     assert len(res.added) == 1 and len(mem.list()) == 1
@@ -155,7 +153,6 @@ def test_apply_replay_repairs_missing_add_history(mem, monkeypatch):
 
 
 def test_near_duplicate_without_restates_is_added(mem):
-    # Same tokens, so cosine 1.0 with the hashing embedder; without a restates link it is a new fact.
     a = mem.apply_candidates([cand("Project uses Postgres 16", "assistant")], job_key="job:1", **KW).added[0]
     res = mem.apply_candidates([cand("project uses postgres 16!", "user")], job_key="job:2", **KW)
     assert len(res.added) == 1 and res.corroborated == []
@@ -172,8 +169,6 @@ def test_restates_link_corroborates_paraphrase(mem):
 
 
 def test_contradiction_is_added_and_does_not_verify(mem):
-    # "spaces over tabs" has the same bag of words as "tabs over spaces" (cosine 1.0 here, 0.99 with
-    # the real embedder): it contradicts the memory, so the LLM leaves restates null.
     a = mem.apply_candidates([cand("Prefers tabs over spaces", "assistant")], job_key="job:1", **KW).added[0]
     res = mem.apply_candidates([cand("Prefers spaces over tabs", "user")], job_key="job:2", **KW)
     assert len(res.added) == 1 and res.corroborated == [] and res.skipped == 0
@@ -279,7 +274,7 @@ def test_corroborate_replay_after_crash_completes_history(mem, monkeypatch):
     monkeypatch.setattr(mem.db, "add_history", crash_once)
     with pytest.raises(RuntimeError):
         mem.apply_candidates([cand("Project uses Postgres 16", "user")], job_key="job:2", **KW)
-    assert mem.get(a).corroborated_by == "job:2"  # payload written, history missing
+    assert mem.get(a).corroborated_by == "job:2"
     assert [h.event for h in mem.history(a)] == [HistoryEvent.ADD]
 
     res = mem.apply_candidates([cand("Project uses Postgres 16", "user")], job_key="job:2", **KW)
@@ -292,7 +287,6 @@ def test_corroborate_replay_after_crash_completes_history(mem, monkeypatch):
     assert [h.event for h in mem.history(a)] == [HistoryEvent.ADD, HistoryEvent.CORROBORATE]
 
 
-# ---- corroborate / similarity / related -------------------------------------------
 
 
 def test_corroborate_never_downgrades_user_confirmed(mem):
@@ -341,7 +335,6 @@ def test_related_ranks_current_project_first(mem, tmp_path):
     assert len(mem.related("Database is Postgres 16", p1, 1)) == 1
 
 
-# ---- real embedder ----------------------------------------------------------------
 
 
 @pytest.mark.slow
@@ -358,14 +351,13 @@ def test_contradictions_are_added_with_real_embedder(tmp_path):
         tabs, port = m.apply_candidates(
             [cand("Prefers tabs over spaces", "assistant"), cand("The API listens on port 8080", "user", scope="system")],
             job_key="job:1", **kw).added
-        assert m.similarity("Prefers spaces over tabs", tabs, Scope.GLOBAL, None)[1] > 0.9  # the C1 trap
+        assert m.similarity("Prefers spaces over tabs", tabs, Scope.GLOBAL, None)[1] > 0.9
         res = m.apply_candidates(
             [cand("Prefers spaces over tabs", "user"), cand("The API listens on port 8081", "user", scope="system")],
             job_key="job:2", **kw)
         assert len(res.added) == 2 and res.corroborated == [] and res.skipped == 0
         assert m.get(tabs).status == S.UNVERIFIED and m.get(tabs).corroborated_by is None
         assert len(m.list()) == 4
-        # A genuine restatement with the LLM's link still corroborates.
         res = m.apply_candidates([cand("The user prefers tabs over spaces", "user", restates=tabs)],
                                  job_key="job:3", **kw)
         assert res.corroborated == [tabs] and m.get(tabs).status == S.VERIFIED

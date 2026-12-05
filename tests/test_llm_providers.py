@@ -94,7 +94,7 @@ def test_openai_compat_request_and_parse():
     assert seen["body"]["messages"][0] == {"role": "system", "content": "S"}
     assert seen["body"]["messages"][1] == {"role": "user", "content": "U"}
     assert seen["auth"] is None
-    assert "reasoning_effort" not in seen["body"]  # think unset: provider default
+    assert "reasoning_effort" not in seen["body"]
     assert llm.name == "ollama:qwen3:4b"
 
 
@@ -162,7 +162,6 @@ def test_create_llm_requires_api_key(monkeypatch):
         create_llm(LLMConfig(provider="anthropic", model="m", allow_remote=True))
     with pytest.raises(LLMError, match="set OPENAI_API_KEY"):
         create_llm(LLMConfig(provider="openai", model="m", allow_remote=True))
-    # A loopback OpenAI-compatible server and Ollama need no key.
     assert create_llm(LLMConfig(provider="openai", model="m", base_url="http://localhost:1/v1")) is not None
     assert create_llm(LLMConfig(provider="ollama", model="m")) is not None
 

@@ -32,7 +32,6 @@ _SEED_TRUST = {
 
 @dataclass
 class EvalReport:
-    # A rate is None when there was nothing to measure it on (e.g. no dedup cases).
     cases: int
     precision: float | None
     recall: float | None
@@ -150,12 +149,12 @@ def invalid_type_mentions(candidates: list[Candidate]) -> tuple[int, int]:
 def score_labels(candidates: list[Candidate], expected: list[dict]) -> LabelScore:
     exp_ents = _expected_entities(expected)
     mentions = [m for c in candidates for m in c.entities]
-    pred_names: dict[str, str] = {}  # normalised -> first spelling seen
+    pred_names: dict[str, str] = {}
     for m in mentions:
         pred_names.setdefault(normalize_name(m.name), m.name)
 
     used: set[str] = set()
-    matched: dict[str, dict] = {}  # predicted normalised name -> expected entity
+    matched: dict[str, dict] = {}
     for e in exp_ents:
         hit = next((n for n in pred_names if n not in used and n in e["keys"]), None)
         if hit is not None:
@@ -186,7 +185,7 @@ def score_labels(candidates: list[Candidate], expected: list[dict]) -> LabelScor
         if val:
             problems[key] = val
 
-    canon = {}  # key -> canonical normalised name, for matched expected entities
+    canon = {}
     for e in matched.values():
         for k in e["keys"]:
             canon.setdefault(k, e["norm"])
@@ -246,7 +245,7 @@ def run_eval(llm: LLM, embedder: Embedder, cases: list[dict], cfg: RemConfig) ->
             mem = Memory(case_cfg, vector_store=InMemoryVectorStore(), embedder=embedder)
             try:
                 project_id = mem.db.upsert_project(tmp, "evalproj", None)
-                seeded: list[tuple[str, str]] = []  # (memory id, text)
+                seeded: list[tuple[str, str]] = []
                 for e in case.get("existing", []):
                     provenance, status = _SEED_TRUST[e["status"]]
                     rec = mem.add(

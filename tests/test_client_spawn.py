@@ -17,7 +17,7 @@ class FakePopen:
         FakePopen.calls.append({"argv": argv, **kw})
 
     def poll(self):
-        return 1  # exited with an error
+        return 1
 
 
 @pytest.fixture
@@ -53,13 +53,13 @@ def test_background_start_backs_off_for_a_minute(scfg, popen):
     assert client.start_daemon_background(scfg) is True
     stamp = scfg.data_dir / "daemon-start.stamp"
     assert stat.S_IMODE(stamp.stat().st_mode) == 0o600
-    assert client.start_daemon_background(scfg) is False  # every hook in the next minute skips the spawn
+    assert client.start_daemon_background(scfg) is False
     assert len(popen) == 1
     old = time.time() - client.START_BACKOFF_SECONDS - 1
     os.utime(stamp, (old, old))
     assert client.start_daemon_background(scfg) is True
     assert len(popen) == 2
-    assert stamp.stat().st_mtime > old + 1  # the stamp was refreshed
+    assert stamp.stat().st_mtime > old + 1
 
 
 def test_ensure_daemon_ignores_the_backoff(scfg, popen, monkeypatch):
@@ -67,9 +67,9 @@ def test_ensure_daemon_ignores_the_backoff(scfg, popen, monkeypatch):
 
     monkeypatch.setenv("REM_SOCKET", "/tmp/rem-test-spawn-none.sock")
     scfg.daemon = DaemonConfig(start_timeout_seconds=1)
-    client.start_daemon_background(scfg)  # fresh stamp
+    client.start_daemon_background(scfg)
     with pytest.raises(client.DaemonUnavailable, match="failed to start"):
-        client.ensure_daemon(scfg)  # FakePopen exits 1 at once: the CLI shows the real error
+        client.ensure_daemon(scfg)
     assert len(popen) == 2
 
 
@@ -77,6 +77,6 @@ def test_future_stamp_does_not_block_start(scfg, popen):
     scfg.data_dir.mkdir(parents=True)
     stamp = scfg.data_dir / "daemon-start.stamp"
     stamp.touch()
-    os.utime(stamp, (time.time() + 3600,) * 2)  # the clock was stepped back
+    os.utime(stamp, (time.time() + 3600,) * 2)
     assert client.start_daemon_background(scfg) is True
     assert len(popen) == 1
