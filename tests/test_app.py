@@ -25,7 +25,7 @@ async def test_memory_crud_round_trip(api):
     mid = r.json()["id"]
     assert (await api.get(f"/memories/{mid}")).json()["text"] == "Prefers uv over pip"
     assert (await api.patch(f"/memories/{mid}", json={"text": "Prefers uv"})).json()["text"] == "Prefers uv"
-    assert (await api.post(f"/memories/{mid}/confirm", json={})).json()["status"] == "verified"
+    assert (await api.post(f"/memories/{mid}/confirm", json={"actor": "cli"})).json()["status"] == "verified"
     hits = (await api.post("/search", json={"query": "uv"})).json()
     assert hits[0]["id"] == mid and "score" in hits[0]
     assert [m["id"] for m in (await api.get("/memories", params={"scope": "global"})).json()] == [mid]
@@ -157,8 +157,8 @@ def test_client_update_sends_unverify():
     c = RemClient.__new__(RemClient)
     c.socket_path = "x"
     c._http = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://rem")
-    c.update("m", "t")
-    c.update("m", "t", actor="mcp", unverify=True)
+    c.update("00000000-0000-0000-0000-000000000001", "t")
+    c.update("00000000-0000-0000-0000-000000000001", "t", actor="mcp", unverify=True)
     assert sent == [{"text": "t", "actor": "cli", "unverify": False}, {"text": "t", "actor": "mcp", "unverify": True}]
 
 

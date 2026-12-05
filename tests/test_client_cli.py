@@ -255,3 +255,64 @@ def test_client_jobs_round_trip(daemon_env):
     assert c.jobs(status="done", flagged=True, limit=5, before=3, project_id=1)["runs"] == []
     with pytest.raises(MemoryNotFound):
         c.job(999)
+
+
+GOOD_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+BAD_IDS = [GOOD_ID + "/confirm?", GOOD_ID + "/confirm#", "x/../../jobs/retry?", "", "abc", None, GOOD_ID.replace("-", "")]
+MEMORY_CALLS = [
+    ("get", lambda c, i: c.get(i), "GET", "/memories/{}"),
+    ("update", lambda c, i: c.update(i, "t"), "PATCH", "/memories/{}"),
+    ("delete", lambda c, i: c.delete(i), "DELETE", "/memories/{}"),
+    ("confirm", lambda c, i: c.confirm(i), "POST", "/memories/{}/confirm"),
+    ("request_confirmation", lambda c, i: c.request_confirmation(i), "POST", "/memories/{}/request-confirmation"),
+    ("history", lambda c, i: c.history(i), "GET", "/memories/{}/history"),
+]
+
+
+def _mock_client(tmp_path):
+    import httpx
+
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    c = RemClient(tmp_path / "unused.sock")
+    c._http = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://rem")
+    return c, seen
+
+
+@pytest.mark.parametrize("name, fn, method, path", MEMORY_CALLS, ids=[m[0] for m in MEMORY_CALLS])
+@pytest.mark.parametrize("bad", BAD_IDS)
+def test_client_bad_memory_id_sends_nothing(tmp_path, name, fn, method, path, bad):
+    c, seen = _mock_client(tmp_path)
+    with pytest.raises(ValueError, match="not a memory id"):
+        fn(c, bad)
+    assert seen == []
+
+
+@pytest.mark.parametrize("name, fn, method, path", MEMORY_CALLS, ids=[m[0] for m in MEMORY_CALLS])
+@pytest.mark.parametrize("given", [GOOD_ID, GOOD_ID.upper()])
+def test_client_memory_id_url(tmp_path, name, fn, method, path, given):
+    c, seen = _mock_client(tmp_path)
+    fn(c, given)
+    assert len(seen) == 1
+    assert seen[0].method == method
+    assert seen[0].url.path == path.format(GOOD_ID)
+    assert seen[0].url.raw_path.decode().split("?")[0] == path.format(GOOD_ID)
+
+
+@pytest.mark.parametrize("bad", ["007", 0, -1, True, None, "1/", "1?", "1#", "../memories", "1.0"])
+def test_client_bad_job_id_sends_nothing(tmp_path, bad):
+    c, seen = _mock_client(tmp_path)
+    with pytest.raises(ValueError, match="not a job id"):
+        c.job(bad)
+    assert seen == []
+
+
+@pytest.mark.parametrize("given", [7, "7"])
+def test_client_job_id_url(tmp_path, given):
+    c, seen = _mock_client(tmp_path)
+    c.job(given)
+    assert [(r.method, r.url.raw_path) for r in seen] == [("GET", b"/jobs/7")]

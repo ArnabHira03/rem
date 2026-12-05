@@ -80,6 +80,8 @@ class RemService:
         return await self.store.run(self.memory.delete, id, actor=actor)
 
     async def confirm(self, id: str, *, actor: str):
+        if actor != "cli":
+            raise ValueError("only the rem CLI can confirm a memory")
         return await self.store.run(self.memory.confirm, id, actor=actor)
 
     async def request_confirmation(self, id: str, *, actor: str, cwd: Path | None = None):

@@ -5,15 +5,21 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
 from rem.config import RemConfig, ensure_private_dir
 from rem.errors import MemoryNotFound, RemError
+from rem.ids import canonical_job_id, canonical_memory_id
 
 
 class DaemonUnavailable(RemError):
     """The daemon is not running or could not be reached."""
+
+
+def _seg(value) -> str:
+    return quote(str(value), safe="")
 
 
 class RemClient:
@@ -82,27 +88,34 @@ class RemClient:
         return self._call("GET", "/jobs", params={k: v for k, v in params.items() if v is not None})
 
     def job(self, id: int) -> dict:
-        return self._call("GET", f"/jobs/{id}", ref=id)
+        id = canonical_job_id(id)
+        return self._call("GET", f"/jobs/{_seg(id)}", ref=id)
 
     def get(self, id) -> dict:
-        return self._call("GET", f"/memories/{id}", ref=id)
+        id = canonical_memory_id(id)
+        return self._call("GET", f"/memories/{_seg(id)}", ref=id)
 
     def update(self, id, text, actor="cli", unverify=False) -> dict:
-        return self._call("PATCH", f"/memories/{id}", ref=id,
+        id = canonical_memory_id(id)
+        return self._call("PATCH", f"/memories/{_seg(id)}", ref=id,
                           json={"text": text, "actor": actor, "unverify": unverify})
 
     def delete(self, id, actor="cli") -> None:
-        return self._call("DELETE", f"/memories/{id}", ref=id, params={"actor": actor})
+        id = canonical_memory_id(id)
+        return self._call("DELETE", f"/memories/{_seg(id)}", ref=id, params={"actor": actor})
 
     def confirm(self, id, actor="cli") -> dict:
-        return self._call("POST", f"/memories/{id}/confirm", ref=id, json={"actor": actor})
+        id = canonical_memory_id(id)
+        return self._call("POST", f"/memories/{_seg(id)}/confirm", ref=id, json={"actor": actor})
 
     def request_confirmation(self, id, actor="mcp", cwd=None) -> dict:
-        return self._call("POST", f"/memories/{id}/request-confirmation", ref=id,
+        id = canonical_memory_id(id)
+        return self._call("POST", f"/memories/{_seg(id)}/request-confirmation", ref=id,
                           json={"actor": actor, "cwd": str(cwd) if cwd else None})
 
     def history(self, id) -> list[dict]:
-        return self._call("GET", f"/memories/{id}/history", ref=id)
+        id = canonical_memory_id(id)
+        return self._call("GET", f"/memories/{_seg(id)}/history", ref=id)
 
     def ingest(self, source, session_id, cwd, turns: list[dict], enqueue: bool = True) -> dict:
         return self._call("POST", "/ingest", json={

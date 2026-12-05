@@ -1,5 +1,9 @@
+import json
 import os
 import signal
+import socket
+
+import pytest
 
 from rem.daemon.lock import InstanceLock
 from tests.conftest import spawn_daemon, uds_client, wait_for_socket
@@ -256,3 +260,87 @@ def test_spool_file_written_while_serving_is_drained_without_restart(daemon_env)
     finally:
         p.terminate()
         assert p.wait(10) == 0
+
+
+def _agent_memory(c):
+    return c.post("/memories", json={"text": "Uses tabs", "provenance": "assistant_generated",
+                                     "status": "unverified", "actor": "mcp"}).json()["id"]
+
+
+def _state(c, mid):
+    m = c.get(f"/memories/{mid}").json()
+    return m["status"], m["provenance"], [h["event"] for h in c.get(f"/memories/{mid}/history").json()]
+
+
+def _raw(sock, method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else b""
+    head = (f"{method} {path} HTTP/1.1\r\nHost: rem\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(data)}\r\nConnection: close\r\n\r\n")
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(5)
+        s.connect(str(sock))
+        s.sendall(head.encode() + data)
+        out = b""
+        while chunk := s.recv(65536):
+            out += chunk
+    return int(out.split(b" ", 2)[1])
+
+
+@pytest.fixture
+def daemon(daemon_env):
+    p = spawn_daemon(daemon_env)
+    wait_for_socket(daemon_env.sock)
+    yield uds_client(daemon_env.sock)
+    p.terminate()
+    p.wait(10)
+
+
+def test_confirm_succeeds_for_the_cli(daemon):
+    mid = _agent_memory(daemon)
+    r = daemon.post(f"/memories/{mid}/confirm", json={"actor": "cli"})
+    assert r.status_code == 200
+    assert _state(daemon, mid) == ("verified", "user_confirmed", ["ADD", "CONFIRM"])
+
+
+@pytest.mark.parametrize("body", [{"actor": "mcp"}, {"actor": "someone"}, {"actor": ""}, {"actor": "CLI"}, {}])
+def test_confirm_refuses_any_actor_but_the_cli(daemon, body):
+    mid = _agent_memory(daemon)
+    before = _state(daemon, mid)
+    r = daemon.post(f"/memories/{mid}/confirm", json=body)
+    assert r.status_code == 400 and r.json()["error"] == "invalid"
+    assert _state(daemon, mid) == before == ("unverified", "assistant_generated", ["ADD"])
+
+
+def test_confirm_without_a_body_is_refused(daemon):
+    mid = _agent_memory(daemon)
+    assert daemon.post(f"/memories/{mid}/confirm").status_code == 400
+    assert _state(daemon, mid) == ("unverified", "assistant_generated", ["ADD"])
+
+
+ENCODED_PROBES = [
+    ("POST", "/memories/{mid}%2Fconfirm%3F/request-confirmation", {"actor": "cli"}),
+    ("POST", "/memories/{mid}%2Fconfirm%23/request-confirmation", {"actor": "cli"}),
+    ("POST", "/memories/x%2F%2e%2e%2F%2e%2e%2Fjobs%2Fretry%3F/request-confirmation", {"actor": "cli"}),
+    ("POST", "/memories/%2e%2e%2F%2e%2e%2Fjobs%2Fretry/confirm", {"actor": "cli"}),
+    ("POST", "/memories/%2e%2e/%2e%2e/jobs/retry", None),
+    ("POST", "/memories/{mid}%3F/confirm", {"actor": "cli"}),
+    ("POST", "/memories/{mid}%23/confirm", {"actor": "cli"}),
+    ("POST", "/memories/{mid}%2Fconfirm%3F", {"actor": "mcp"}),
+    ("POST", "/memories/{mid}%2Fconfirm%23", {"actor": "mcp"}),
+    ("POST", "/memories/{mid}%2Fconfirm", {"actor": "mcp"}),
+    ("PATCH", "/memories/{mid}%2Fconfirm", {"text": "Uses spaces", "actor": "cli"}),
+    ("DELETE", "/memories/{mid}%2Fconfirm", None),
+    ("GET", "/memories/%2e%2e%2Fjobs%2F1", None),
+]
+
+
+@pytest.mark.parametrize("method,path,body", ENCODED_PROBES)
+def test_encoded_ids_change_no_state(daemon_env, daemon, method, path, body):
+    mid = _agent_memory(daemon)
+    daemon.post("/ingest", json={"source": "cli", "session_id": "s", "turns": [{"role": "user", "content": "hi"}]})
+    jobs_before = daemon.get("/status").json()["jobs"]
+    code = _raw(daemon_env.sock, method, path.format(mid=mid), body)
+    assert code in (400, 404, 405)
+    assert _state(daemon, mid) == ("unverified", "assistant_generated", ["ADD"])
+    assert daemon.get(f"/memories/{mid}").json()["text"] == "Uses tabs"
+    assert daemon.get("/status").json()["jobs"] == jobs_before

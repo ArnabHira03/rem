@@ -195,6 +195,48 @@ def test_unknown_id_is_error_result(client, tmp_path):
         assert r.is_error and r.text == f"No memory with id {bad}", name
 
 
+@pytest.mark.parametrize("suffix", ["/confirm?", "/confirm#"])
+def test_confirm_memory_path_injection_is_refused(client, tmp_path, suffix):
+    tools = tools_for(client, tmp_path)
+    mid = added_id(call(tools, "add_memory", text="Deploys with the blue-green script"))
+    r = call(tools, "confirm_memory", id=mid + suffix)
+    assert r.is_error
+    assert r.text == f"not a memory id: {mid + suffix!r}"
+    m = client.get(mid)
+    assert m["status"] == "unverified" and m["provenance"] == "assistant_generated"
+    assert [x["event"] for x in client.history(mid)] == ["ADD"]
+    assert "blue-green" not in client.context(tmp_path)
+
+
+def test_dot_segment_id_is_refused(client, tmp_path):
+    tools = tools_for(client, tmp_path)
+    mid = added_id(call(tools, "add_memory", text="Deploys with the blue-green script"))
+    bad = "x/../../jobs/retry?"
+    for name, args in [("confirm_memory", {"id": bad}), ("update_memory", {"id": bad, "text": "x"}),
+                       ("delete_memory", {"id": bad}), ("memory_history", {"id": bad})]:
+        r = call(tools, name, **args)
+        assert r.is_error and r.text == f"not a memory id: {bad!r}", name
+    m = client.get(mid)
+    assert m["status"] == "unverified" and m["provenance"] == "assistant_generated"
+    assert [x["event"] for x in client.history(mid)] == ["ADD"]
+    assert "blue-green" not in client.context(tmp_path)
+
+
+def test_uppercase_id_is_lowercased(client, tmp_path):
+    tools = tools_for(client, tmp_path)
+    mid = added_id(call(tools, "add_memory", text="Uses npm"))
+    r = call(tools, "confirm_memory", id=mid.upper())
+    assert not r.is_error, r.text
+    assert mid in r.text
+    assert not call(tools, "memory_history", id=mid.upper()).is_error
+    r = call(tools, "update_memory", id=mid.upper(), text="Uses pnpm")
+    assert not r.is_error and mid in r.text
+    r = call(tools, "delete_memory", id=mid.upper())
+    assert not r.is_error and r.text == f"Deleted {mid}"
+    assert [(x["event"], x["actor"]) for x in client.history(mid)] == [
+        ("ADD", "mcp"), ("CONFIRM_REQUEST", "mcp"), ("UPDATE", "mcp"), ("DELETE", "mcp")]
+
+
 def test_bad_arguments_are_error_results(client, tmp_path):
     tools = tools_for(client, tmp_path)
     assert call(tools, "add_memory").is_error  # text missing

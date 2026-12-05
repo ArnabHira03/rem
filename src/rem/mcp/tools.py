@@ -17,6 +17,7 @@ from rem.client import DaemonUnavailable, RemClient, ensure_daemon
 from rem.config import RemConfig
 from rem.errors import MemoryNotFound, RemError
 from rem.format import history_line, memory_line, search_line
+from rem.ids import canonical_memory_id
 from rem.mcp.protocol import Tool, ToolResult, serve
 from rem.projects import project_root
 
@@ -131,8 +132,7 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         return "Saved as unverified (the user can confirm it): " + memory_line(m)
 
     def confirm_memory(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
-        # never POST /confirm: an agent's word is not the user's, so this only asks the extractor to check
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         m = get_client().request_confirmation(id_, actor="mcp", cwd=cwd)
         if m["status"] == "verified":
             return "Already verified: " + memory_line(m)
@@ -140,19 +140,19 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
 
     def update_memory(args: dict) -> str:
         a = _Args(args, {"id", "text"})
-        id_ = a.str("id", required=True)
+        id_ = canonical_memory_id(a.str("id", required=True))
         text = a.str("text", required=True)
         # an agent's edit is an agent's claim: it must not keep a user-confirmed memory verified
         m = get_client().update(id_, text, actor="mcp", unverify=True)
         return "Updated (now unverified until the user confirms): " + memory_line(m)
 
     def delete_memory(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         get_client().delete(id_, actor="mcp")
         return f"Deleted {id_}"
 
     def memory_history(args: dict) -> str:
-        id_ = _Args(args, {"id"}).str("id", required=True)
+        id_ = canonical_memory_id(_Args(args, {"id"}).str("id", required=True))
         return "\n".join(history_line(h) for h in get_client().history(id_))
 
     return [
