@@ -126,7 +126,6 @@ class RemClient:
         return self._call("POST", "/jobs/retry")["requeued"]
 
     def reembed(self, model: str) -> dict:
-        # one store-thread call that can run for minutes (a model download plus every memory): no client timeout
         return self._call("POST", "/reembed", json={"model": model}, timeout=None)
 
     def reembed_status(self) -> dict | None:
@@ -145,7 +144,6 @@ def _log_tail(path: Path, lines: int = 20) -> str:
 
 def _spawn_daemon(cfg: RemConfig) -> subprocess.Popen:
     ensure_private_dir(cfg.data_dir)
-    # daemon.log carries job-failure text: create it 0600 here, before the daemon sets its umask
     fd = os.open(cfg.log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a") as log, open(os.devnull) as devnull:
         return subprocess.Popen(
@@ -165,7 +163,7 @@ def start_daemon_background(cfg: RemConfig) -> bool:
     """
     stamp = cfg.data_dir / "daemon-start.stamp"
     try:
-        if 0 <= time.time() - stamp.stat().st_mtime < START_BACKOFF_SECONDS:  # a future stamp (clock stepped back) doesn't block
+        if 0 <= time.time() - stamp.stat().st_mtime < START_BACKOFF_SECONDS:
             return False
     except FileNotFoundError:
         pass
@@ -195,7 +193,7 @@ def ensure_daemon(cfg: RemConfig) -> RemClient:
         except DaemonUnavailable:
             pass
         code = proc.poll()
-        if code not in (None, 2):  # 2 = another starter won the race; keep waiting for it
+        if code not in (None, 2):
             raise DaemonUnavailable("rem daemon failed to start:\n" + _log_tail(cfg.log_path))
         time.sleep(0.1)
     if proc.poll() is None:

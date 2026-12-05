@@ -100,7 +100,7 @@ def test_client_ingest(daemon_env):
 
 
 def test_cli_retry_failed(daemon_env, capsys):
-    assert main(["retry-failed"]) == 0  # auto-starts the daemon
+    assert main(["retry-failed"]) == 0
     assert capsys.readouterr().out.strip().endswith("requeued 0 job(s)")
     assert main(["retry-failed", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == {"requeued": 0}
@@ -146,7 +146,6 @@ def test_slow_first_start_says_still_starting(daemon_env, monkeypatch):
     cfg = cfg.model_copy(update={"daemon": cfg.daemon.model_copy(update={"start_timeout_seconds": 0.0})})
     with pytest.raises(DaemonUnavailable, match="still starting"):
         ensure_daemon(cfg)
-    # let the daemon finish starting so the fixture's teardown can stop it
     from tests.conftest import wait_for_socket
 
     wait_for_socket(daemon_env.sock)

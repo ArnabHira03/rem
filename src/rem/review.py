@@ -84,8 +84,8 @@ def _facts(rows: RunRows, candidates: list[dict]) -> list[dict]:
     add_rows = [h for h in mem if h["event"] == "ADD"]
     corroborated = [h["target_id"] for h in mem if h["event"] == "CORROBORATE"]
     exact_ids = {candidate_memory_id(c, project_id, job["id"]) for c in candidates}
-    credited_adds: set[int] = set()  # indexes into add_rows
-    credited: set[int] = set()  # indexes into corroborated
+    credited_adds: set[int] = set()
+    credited: set[int] = set()
     name = job.get("project_name")
     name_re = re.compile(r"\b" + re.escape(name) + r"\b", re.IGNORECASE) if name else None
 
@@ -130,7 +130,6 @@ def _facts(rows: RunRows, candidates: list[dict]) -> list[dict]:
                 added = add_rows[hit]["target_id"]
                 outcome = {"kind": "added", "memory_id": added, "memory_now": rows.memories_now.get(added)}
             elif _verified(c, effective):
-                # only a verified fact can corroborate (trust.decide)
                 for j, target in enumerate(corroborated):
                     now = rows.memories_now.get(target)
                     if j in credited or not (target == restates or (
@@ -155,8 +154,6 @@ def _facts(rows: RunRows, candidates: list[dict]) -> list[dict]:
         if scope in ("system", "global") and ((name_re and name_re.search(text)) or _PROJECT_WORDS.search(text)):
             flags.append(_flag("scope-hint"))
         now = outcome.get("memory_now")
-        # rem delete and a text-changing update unlink the memory's relations, so only a memory that
-        # still holds the fact's text can show a relation that was never written
         if (pooled and outcome["kind"] == "added" and now is not None and normalize_text(now["text"]) == norm
                 and not rows.relations_by_memory.get(outcome["memory_id"])):
             flags.append(_flag("relation-not-written"))

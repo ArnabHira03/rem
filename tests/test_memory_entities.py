@@ -53,14 +53,13 @@ def test_find_entity_by_name_and_alias_within_bucket(mem):
 def test_find_entity_buckets_global_ignores_project_id_and_none_filter_is_exact(mem):
     g = insert_entity(mem, name="Python", scope=Scope.GLOBAL, project_id=None, aliases=["py"])
     insert_entity(mem, name="Other", scope=Scope.PROJECT, project_id=3, aliases=["py"])
-    # a global lookup bucketed with a stray project id still finds the global entity, never the project one
     assert mem.find_entity("py", Scope.GLOBAL, 7).id == g.id
     assert mem.find_entity("py", Scope.SYSTEM, None) is None
 
 
 def test_existing_memory_collection_gets_entity_collection_on_open(mem):
     rec = add(mem, "Prefers uv over pip")
-    mem.vectors.delete_col(mem.entity_col)  # the store as an M6 install left it
+    mem.vectors.delete_col(mem.entity_col)
     again = Memory(mem.cfg, vector_store=mem.vectors, embedder=mem.embedder)
     try:
         assert again.vectors.col_exists(again.entity_col)
@@ -71,7 +70,6 @@ def test_existing_memory_collection_gets_entity_collection_on_open(mem):
         again.db.close()
 
 
-# ---- entity resolution and linking on the write path (apply_candidates) ----
 
 def apply(mem, cands, *, job_key="job:1", project_id=None, user_texts=None):
     return mem.apply_candidates(
@@ -102,14 +100,14 @@ def test_candidate_entities_create_entities_and_link_both_sides(mem):
 
 
 def test_one_candidate_with_several_entities_links_them_all_sorted(mem):
-    apply(mem, [cand("Uses uv and ruff", "uv", "ruff", "UV")])  # "UV" repeats uv: first spelling wins
+    apply(mem, [cand("Uses uv and ruff", "uv", "ruff", "UV")])
     ents = {e.name: e for e in mem.list_entities()}
     assert set(ents) == {"uv", "ruff"} and ents["uv"].aliases == []
     (rec,) = mem.list()
     assert rec.entity_ids == sorted(e.id for e in ents.values())
 
 
-def test_same_name_in_two_projects_is_two_entities(mem, tmp_path):  # Review Focus 1
+def test_same_name_in_two_projects_is_two_entities(mem, tmp_path):
     p1 = mem.db.upsert_project(str(tmp_path / "a"), "a", None)
     p2 = mem.db.upsert_project(str(tmp_path / "b"), "b", None)
     apply(mem, [cand("Rem uses Django", "Django", scope="project")], job_key="job:1", project_id=p1)
@@ -134,14 +132,14 @@ def test_global_and_project_mentions_are_separate_buckets(mem, tmp_path):
         assert len(e.memory_ids) == 1 and mem.get(e.memory_ids[0]).scope == e.scope
 
 
-def test_replaying_a_job_does_not_duplicate_links(mem):  # Review Focus 2
+def test_replaying_a_job_does_not_duplicate_links(mem):
     cands = [cand("Uses uv", "uv", "uv"), cand("Prefers uv over pip", "uv", "pip")]
     first = apply(mem, cands)
     snapshot = ({e.id: e for e in mem.list_entities()}, {m.id: m for m in mem.list()})
     rows = mem.db.conn.execute("SELECT COUNT(*) FROM history").fetchone()[0]
     second = apply(mem, cands)
     ents, mems = {e.id: e for e in mem.list_entities()}, {m.id: m for m in mem.list()}
-    assert (ents, mems) == snapshot  # nothing changed, not even updated_at
+    assert (ents, mems) == snapshot
     assert mem.db.conn.execute("SELECT COUNT(*) FROM history").fetchone()[0] == rows
     assert first.entities == 2 and second.entities == 0
     uv = mem.find_entity("uv", Scope.GLOBAL, None)
@@ -186,13 +184,13 @@ def test_replay_after_a_crash_before_entity_history_repairs_the_add_row(mem, mon
     assert entity_history(mem, ent.id) == [(TargetKind.ENTITY, HistoryEvent.ADD, "job:1")]
 
 
-def test_case_and_space_variants_are_one_entity_without_aliases(mem):  # Review Focus 3
+def test_case_and_space_variants_are_one_entity_without_aliases(mem):
     apply(mem, [cand("Prefers Python", "Python")], job_key="job:1")
     res2 = apply(mem, [cand("Writes Python daily", " python ")], job_key="job:2")
     res3 = apply(mem, [cand("Knows Python well", "PYTHON"), cand("Teaches Python", "python", "Python")],
                  job_key="job:3")
     (ent,) = mem.list_entities()
-    assert ent.name == "Python" and ent.aliases == []  # a case-only spelling is the same name, not an alias
+    assert ent.name == "Python" and ent.aliases == []
     assert len(ent.memory_ids) == 4 == len(mem.list())
     assert res2.entities == 0 and res3.entities == 0
     assert [(h.event, h.job_id, h.new_value) for h in mem.db.get_history(ent.id)] == [
@@ -208,7 +206,7 @@ def test_uv_spellings_are_one_entity_with_no_aliases(mem):
 
 def test_case_only_variant_of_an_alias_is_not_another_alias(mem):
     apply(mem, [cand("Uses Node.js", "Node.js")], job_key="job:1")
-    apply(mem, [cand("Deploys with node js", "node js")], job_key="job:2")  # cosine merge: a real alias
+    apply(mem, [cand("Deploys with node js", "node js")], job_key="job:2")
     apply(mem, [cand("Runs NODE JS", "NODE JS")], job_key="job:3")
     (ent,) = mem.list_entities()
     assert ent.aliases == ["node js"] and len(ent.memory_ids) == 3
@@ -226,7 +224,6 @@ def test_same_spelling_again_is_none_and_only_links(mem):
 
 
 def test_two_merges_of_one_entity_in_one_job_do_not_raise(mem):
-    # the hashing embedder is bag-of-words: these spellings embed like "Node.js" but normalize differently
     apply(mem, [cand("Uses Node.js", "Node.js")], job_key="job:1")
     apply(mem, [cand("Deploys node js", "node js"), cand("Runs node-js", "node-js")], job_key="job:2")
     (ent,) = mem.list_entities()
@@ -235,8 +232,6 @@ def test_two_merges_of_one_entity_in_one_job_do_not_raise(mem):
 
 
 def test_near_identical_name_merges_by_cosine(mem):
-    # the hashing embedder is bag-of-words: "Node.js" and "node js" embed identically (cosine 1.0)
-    # but normalize differently, so only the cosine branch can join them
     apply(mem, [cand("Uses Node.js", "Node.js")], job_key="job:1")
     res = apply(mem, [cand("Deploys with node js", "node js")], job_key="job:2")
     (ent,) = mem.list_entities()
@@ -253,7 +248,7 @@ def test_cosine_merge_stays_within_the_bucket(mem, tmp_path):
 
 
 def test_identical_existing_memory_gets_linked(mem):
-    add(mem, "Uses uv")  # already stored and verified, no entities
+    add(mem, "Uses uv")
     res = apply(mem, [cand("Uses uv", "uv")], job_key="job:9")
     (rec,) = mem.list()
     (ent,) = mem.list_entities()
@@ -280,7 +275,7 @@ def test_candidate_without_entities_writes_the_memory_only(mem):
     assert rec.entity_ids == [] and mem.list_entities() == [] and res.entities == 0
 
 
-def test_deleting_last_memory_deletes_its_entity(mem):  # Review Focus 4
+def test_deleting_last_memory_deletes_its_entity(mem):
     apply(mem, [cand("Uses uv", "uv")])
     (ent,) = mem.list_entities()
     (rec,) = mem.list()
@@ -292,7 +287,7 @@ def test_deleting_last_memory_deletes_its_entity(mem):  # Review Focus 4
     assert rows[0].new_value is None and rows[0].actor == "cli"
 
 
-def test_deleting_one_of_two_keeps_the_entity(mem):  # Review Focus 4
+def test_deleting_one_of_two_keeps_the_entity(mem):
     apply(mem, [cand("Uses uv", "uv"), cand("Installs tools with uv", "uv")])
     (ent,) = mem.list_entities()
     a, b = mem.list()
@@ -326,7 +321,6 @@ def test_delete_is_safe_to_repeat_after_a_crash_following_the_unlink(mem, monkey
     assert len(entity_deletes) == 1
 
 
-# ---- updating a memory's text unlinks its entities ----
 
 def test_text_update_unlinks_and_drops_the_orphan_entity(mem):
     apply(mem, [cand("Uses uv", "uv")])
@@ -353,7 +347,7 @@ def test_update_with_the_same_text_keeps_links(mem):
     apply(mem, [cand("Uses uv", "uv")])
     (ent,) = mem.list_entities()
     (rec,) = mem.list()
-    mem.update(rec.id, "  uses UV ", actor="cli")  # same normalized text
+    mem.update(rec.id, "  uses UV ", actor="cli")
     assert mem.get(rec.id).entity_ids == [ent.id] and mem.get_entity(ent.id).memory_ids == [rec.id]
 
 
@@ -372,15 +366,14 @@ def test_update_converges_after_a_crash_following_the_unlink(mem, monkeypatch):
     with pytest.raises(RuntimeError):
         mem.update(rec.id, "Uses pip", actor="cli")
     monkeypatch.setattr(mem.vectors, "upsert", real)
-    assert mem.get_entity(ent.id) is None and mem.get(rec.id).entity_ids == [ent.id]  # stale, one-sided
+    assert mem.get_entity(ent.id) is None and mem.get(rec.id).entity_ids == [ent.id]
     mem.update(rec.id, "Uses pip", actor="cli")
     assert mem.get(rec.id).entity_ids == []
     assert len([h for h in mem.db.get_history(ent.id) if h.event == HistoryEvent.DELETE]) == 1
-    mem.delete(rec.id, actor="cli")  # a delete after the crash converges too
+    mem.delete(rec.id, actor="cli")
     assert mem.get(rec.id) is None and mem.list_entities() == []
 
 
-# ---- a candidate that restates an existing memory links its entities to it ----
 
 def apply_restating(mem, cands, job_key="job:2"):
     return mem.apply_candidates(
@@ -390,7 +383,7 @@ def apply_restating(mem, cands, job_key="job:2"):
 
 
 def test_restating_a_verified_memory_links_the_entities_to_it(mem):
-    target = add(mem, "Prefers uv over pip")  # verified: a restatement is skipped
+    target = add(mem, "Prefers uv over pip")
     c = cand("Likes uv better than pip", "uv", "pip").model_copy(update={"restates": target.id})
     res = apply_restating(mem, [c])
     assert res.added == [] and res.corroborated == [] and res.skipped == 1
@@ -411,12 +404,12 @@ def test_restating_an_agent_claim_links_the_entities_without_verifying_it(mem):
 
 def test_collapsed_duplicates_keep_every_copys_mentions(mem):
     res = apply(mem, [cand("Uses uv and ruff", "uv", origin="assistant"),
-                      cand("uses uv and ruff", "ruff", "UV"),  # the verified copy is kept
+                      cand("uses uv and ruff", "ruff", "UV"),
                       cand("Uses uv and ruff", "Ruff", "pip")])
     assert res.skipped == 2
     (rec,) = mem.list()
     ents = {e.name: e for e in mem.list_entities()}
-    assert set(ents) == {"ruff", "UV", "pip"}  # de-duped by normalized name, the kept copy's spelling first
+    assert set(ents) == {"ruff", "UV", "pip"}
     assert all(e.aliases == [] for e in ents.values())
     assert rec.entity_ids == sorted(e.id for e in ents.values()) and rec.status == "verified"
 

@@ -77,7 +77,6 @@ def test_keyword_search_unsupported_returns_none(store):
 
 
 def test_search_filters_on_payload_id(store):
-    # Memory.similarity scores one memory by filtering on its payload "id" field.
     store.upsert("c", [
         VectorPoint(ID1, [1, 0, 0], {"id": ID1, "scope": "global"}),
         VectorPoint(ID2, [0.6, 0.8, 0], {"id": ID2, "scope": "global"}),
@@ -104,7 +103,7 @@ def test_sparse_collection_reports_slot_and_keyword_search_ranks_exact_terms(sto
         VectorPoint(ID2, [0.0, 1.0], {"scope": "global"}, sparse=SparseVector([9], [1.0])),
     ])
     hits = store.keyword_search("sparse", SparseVector([9], [1.0]), 5)
-    assert [h.id for h in hits] == [ID2]  # ID1 shares no term with the query: not returned
+    assert [h.id for h in hits] == [ID2]
 
 
 def test_dense_only_collection_has_no_keyword_slot(store):

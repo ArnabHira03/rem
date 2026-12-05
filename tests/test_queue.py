@@ -118,10 +118,10 @@ def test_retry_failed_requeues_with_fresh_attempts(q, clock):
     assert q.counts()["failed"] == 1 and q.retry_failed() == 1
     row = q.conn.execute("SELECT status, attempts, last_error, not_before FROM jobs WHERE id = ?", (j.id,)).fetchone()
     assert tuple(row) == ("pending", 0, "no API key", clock.t)
-    again = q.claim()  # due immediately, with the same messages and cached extraction
+    again = q.claim()
     assert again.id == j.id and again.attempts == 0
     assert [t.content for t in q.messages_for(j.id)] == ["a"] and q.db.get_extraction(j.id) == ("fake", "[]")
-    assert q.retry_failed() == 0  # nothing failed any more
+    assert q.retry_failed() == 0
 
 
 def test_release_and_recover(q, clock):
@@ -151,7 +151,7 @@ def test_released_job_keeps_its_messages_and_new_turns_get_their_own_job(q, cloc
     clock.t += 5
     first = q.claim()
     assert first.id == a.id and [t.content for t in q.messages_for(a.id)] == ["a"]
-    assert q.claim() is None  # the newer job waits for the older one in its session
+    assert q.claim() is None
     q.complete(a.id)
     b = q.claim()
     assert b.id != a.id and [t.content for t in q.messages_for(b.id)] == ["b"]
@@ -161,8 +161,8 @@ def test_retrying_job_blocks_newer_job_in_same_session(q, clock):
     q.ingest("cli", "s", None, [T("user", "a", "1")])
     clock.t += 5
     a = q.claim()
-    q.fail(a.id, "boom")  # retry not before +5s
-    q.ingest("cli", "s", None, [T("user", "b", "2")])  # its own job, debounce +5s
+    q.fail(a.id, "boom")
+    q.ingest("cli", "s", None, [T("user", "b", "2")])
     clock.t += 4.9
     assert q.claim() is None
     clock.t += 0.2
@@ -212,7 +212,7 @@ def test_quick_follow_up_prompt_lands_in_the_previous_job(q, clock):
     joins that reply's job (J1 = [p1, r1, p2]); its own reply becomes the next job (J2 = [r2])."""
     q.ingest("claude-code", "s", None, [Turn("user", "p1", "cc:1:user")], enqueue=False)
     q.ingest("claude-code", "s", None, [Turn("assistant", "r1", "cc:1:assistant")])
-    clock.t += 2  # within the 5 s debounce
+    clock.t += 2
     q.ingest("claude-code", "s", None, [Turn("user", "p2", "cc:2:user")], enqueue=False)
     clock.t += 5
     j1 = q.claim()

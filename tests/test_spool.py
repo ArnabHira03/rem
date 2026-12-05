@@ -78,11 +78,11 @@ def reject(b):
 def test_first_spool_under_umask_022_is_private(tmp_path):
     import os
 
-    data = tmp_path / "data"  # does not exist yet: rem creates it
+    data = tmp_path / "data"
     old = os.umask(0o022)
     try:
         p = write_spool(data, body("a"))
-        assert drain_spool(data, reject) == 0  # quarantine creates spool/bad
+        assert drain_spool(data, reject) == 0
     finally:
         os.umask(old)
     assert stat.S_IMODE(data.stat().st_mode) == 0o700
@@ -112,7 +112,7 @@ def test_spool_count_ignores_quarantined_and_missing(tmp_path):
 
     assert spool_count(tmp_path) == 0
     write_spool(tmp_path, body("a"))
-    drain_spool(tmp_path, reject)  # a is now in spool/bad
+    drain_spool(tmp_path, reject)
     write_spool(tmp_path, body("b"))
     assert spool_count(tmp_path) == 1
 

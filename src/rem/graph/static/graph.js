@@ -1,5 +1,3 @@
-/* rem graph window. Read-only: it only calls api.initial / api.refresh / api.jobs / api.job (and sphere.js, api.sphere).
- * Every piece of text from data enters the page through textContent or createElement, never as markup. */
 (function () {
   "use strict";
 
@@ -8,7 +6,6 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
-  // ---------- small DOM helpers (text only) ----------
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -28,7 +25,6 @@
     setStatus("error: " + msg);
   }
 
-  // ---------- filters ----------
   function readFilters() {
     var scopes = [];
     document.querySelectorAll("input.scope").forEach(function (c) { if (c.checked) scopes.push(c.value); });
@@ -68,8 +64,6 @@
     b.addEventListener("click", function () { nav.select(nodeId); });
     return b;
   }
-  // Clicking selects the whole id, so Ctrl+C always copies it. The clipboard API is tried too, but an
-  // inline page in QtWebEngine may not be allowed to use it; "copied" shows only when it really worked.
   function copyId(id) {
     var c = el("span", "id", id);
     c.title = "Click to select, then Ctrl+C to copy";
@@ -82,7 +76,7 @@
       var done = function () { c.classList.add("copied"); setTimeout(function () { c.classList.remove("copied"); }, 600); };
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done, function () {});
-      } catch (err) { /* the selection is there for Ctrl+C */ }
+      } catch (err) { }
     });
     return c;
   }
@@ -197,21 +191,17 @@
     body.appendChild(line);
   }
 
-  // Fills `body` with the panel for one node or edge of the Sphere's view.
   function buildPanel(body, x, nav) {
     if (x.kind === "entity") entityPanel(body, x, nav);
     else if (x.kind === "memory") memoryPanel(body, x, nav);
     else if (x.kind === "relation") relationPanel(body, x, nav);
     else mentionPanel(body, x, nav);
   }
-  // ---------- api calls ----------
   function load(payload) {
     setProjects(payload.projects, payload.filters.project);
     applyFilters(payload.filters);
     setSnapshotTime(payload.generated_at);
   }
-  // A refresh replaces the snapshot in Python. The project list and time always update; the Sphere asks for its
-  // own data from the new snapshot, now if it is on screen, otherwise when it shows.
   var refreshSeq = 0;
   function refresh() {
     var myRefresh = ++refreshSeq;
@@ -219,21 +209,18 @@
     api.refresh(readFilters()).then(function (payload) {
       if (myRefresh !== refreshSeq) return;
       setStatus("");
-      setProjects(payload.projects, $("project").value);  // a project that vanished falls back to "all"
+      setProjects(payload.projects, $("project").value);
       setSnapshotTime(payload.generated_at);
       if (tab === "sphere" && views.sphere) views.sphere.refreshed(); else sphereStale = true;
     }, fail);
   }
 
 
-  // ---------- tabs ----------
-  // The window opens on the Sphere. The Sphere and Extraction are separate; the Sphere's project and scope
-  // controls are the only shared filters, and a change made while the Sphere is hidden catches up when it shows.
   var tab = "sphere";
-  var ready = false;        // the initial payload (projects, default filters) has been applied
-  var views = {};           // other views, registered by their own scripts: { sphere: {show, hide, ...} }
-  var sphereStale = false;  // the filters or snapshot changed while the Sphere was hidden
-  var extStale = true;      // the run list needs (re)loading when the Extraction tab shows
+  var ready = false;
+  var views = {};
+  var sphereStale = false;
+  var extStale = true;
   function switchTab(name) {
     if (name !== "sphere" && name !== "extraction") return;
     var prev = tab;
@@ -260,17 +247,12 @@
     views[name] = v;
     if (name === "sphere" && tab === "sphere") showSphere();
   }
-  // The project or a scope changed: the Sphere updates now, or when it shows.
   function filtersChanged() {
     if (tab === "sphere") { if (views.sphere) views.sphere.filtersChanged(); }
     else sphereStale = true;
   }
 
-  // ---------- extraction ----------
-  // Each Claude Code stop makes one job that reads only the newest messages, so on screen a job is never called a
-  // "run" or a "conversation": it is described by when it happened and what rem did. All colour is in
-  // extraction.css; this code only sets class names.
-  var KNOWN_TYPES = ["person", "tool", "project", "language", "org", "place", "concept"];   // models.ENTITY_TYPES
+  var KNOWN_TYPES = ["person", "tool", "project", "language", "org", "place", "concept"];
   var TRUST_WHY = {
     user_asserted: "you said it", user_confirmed: "you confirmed it",
     tool_observed: "seen in tool output", assistant_generated: "the assistant's words, not yours"
@@ -285,8 +267,8 @@
   var nextBefore = null;
   var selectedRun = null;
   var runsSeq = 0, runSeq = 0;
-  var lastDay = null;          // the day heading the run list ends on, so "Load older" appends under it
-  var messagesOpen = false;    // "Show the messages" stays open or closed as you move between entries
+  var lastDay = null;
+  var messagesOpen = false;
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function date(iso) { var d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d : null; }
@@ -318,7 +300,6 @@
              flagged: $("flagged-only").checked, before: before === undefined ? null : before };
   }
 
-  // ----- the list on the left -----
   function listSummary(r) {
     if (r.status === "failed") return "couldn't read";
     if (r.status === "pending") return "waiting";
@@ -362,13 +343,11 @@
     });
   }
 
-  // Without `before`, replaces the list; with it, appends the next (older) page.
   function loadRuns(before) {
     var append = before !== undefined && before !== null;
     var mine = ++runsSeq;
     extStale = false;
     if (!append) {
-      // a new filter: drop the old cursor now, so "Load older" can't append a page of the old filters
       nextBefore = null;
       $("load-more").hidden = true;
     }
@@ -394,7 +373,6 @@
         ? "Nothing worth a look so far. Load older to look further back."
         : filtered ? "Nothing matches these filters."
         : "rem hasn't read any conversations yet. They'll show up here after your next message in Claude Code.";
-      // never a blank right side: open the newest entry when nothing is picked yet; keep a picked one
       if (!append && selectedRun === null && first) selectRun(Number(first.dataset.id));
       $("run-empty").hidden = selectedRun !== null || first === null;
     }, fail);
@@ -409,14 +387,11 @@
     }, fail);
   }
 
-  // From the Graph or Sphere: works even when the entry isn't in the loaded list. `memoryId` (optional) is the
-  // memory whose fact to scroll to and highlight.
   function showRun(id, memoryId) {
     switchTab("extraction");
     selectRun(id, memoryId);
   }
 
-  // ----- the right side -----
   function runHead(run) {
     var h = el("header", "run-head");
     h.appendChild(el("h2", null, dayText(run.created_at) + ", " + timeText(run.created_at) + " · " +
@@ -478,7 +453,6 @@
     return box;
   }
 
-  // The result of one fact: its group, card class, label and (only when it isn't obvious) an explanation.
   function resultOf(f) {
     var o = f.outcome || { kind: "none" };
     var now = o.memory_now;
@@ -509,7 +483,7 @@
     var lines = [], typed = false;
     (f.flags || []).forEach(function (flag) {
       if (flag.rule !== "invalid-type") { lines.push(FLAG_TEXT[flag.rule] || flag.reason); return; }
-      if (typed) return;   // one flag per odd entity; they're all listed from the entities at once
+      if (typed) return;
       typed = true;
       (f.entities || []).forEach(function (e) {
         if (KNOWN_TYPES.indexOf(e.type) < 0) {
@@ -572,7 +546,6 @@
     card.appendChild(el("div", "text", f.text));
     if (res.note) card.appendChild(el("div", "note", res.note));
     if (res.nowReads) card.appendChild(el("div", "note", "Now reads: " + res.nowReads));
-    // no run's ADD or CORROBORATE makes a memory user_confirmed: only the user's later confirmation does
     if (o.kind === "added" && now && now.provenance === "user_confirmed") card.appendChild(el("div", "note", "You confirmed it later."));
     var lines = flagLines(f);
     if (lines.length) {
@@ -632,7 +605,6 @@
     var text = el("div", "body", t.content);
     d.appendChild(text);
     if (isLong(t.content)) {
-      // decided from the text, not the rendered height, so it also works while the section is collapsed
       text.classList.add("clamped");
       var more = el("button", "link", "Show more");
       more.type = "button";
@@ -649,7 +621,6 @@
     var d = el("details", "messages");
     d.open = forceOpen || messagesOpen;
     d.appendChild(el("summary", null, "Show the messages (" + turns.length + ")"));
-    // a waiting entry forces it open without changing what you chose for the others
     if (!forceOpen) d.addEventListener("toggle", function () { messagesOpen = d.open; });
     if (context.length) {
       var ctx = el("details", "context");
@@ -670,7 +641,6 @@
                       ["Created", when(run.created_at)], ["Updated", when(run.updated_at)],
                       ["Messages read", run.n_turns]]));
     var other = body.other_memory_writes || [];
-    // memory writes no fact accounts for: confirmations, and adds or corroborations not credited to a fact
     d.appendChild(el("h4", null, "Other memory writes"));
     if (!other.length) d.appendChild(el("div", "none-text", "none"));
     else {
@@ -702,7 +672,6 @@
   function flashFact(out, memoryId) {
     var cards = out.querySelectorAll("article.fact");
     for (var i = 0; i < cards.length; i++) {
-      // compared as data, never built into a selector
       if (cards[i].dataset.memoryId !== memoryId) continue;
       var card = cards[i];
       card.scrollIntoView({ block: "center" });
@@ -769,7 +738,6 @@
     }, fail);
   }
 
-  // For sphere.js (an ES module that runs after this script): the shared API, filters, status and panel builders.
   window.remGraph = {
     api: function () { return api; },
     buildPanel: buildPanel,

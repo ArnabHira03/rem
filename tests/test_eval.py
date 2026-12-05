@@ -45,7 +45,7 @@ def test_perfect_fake_scores_one(cfg, hashing):
     llm = FakeLLM([said(FISH), said()])
     r = run_eval(llm, hashing, [CASE_FISH, CASE_EMPTY], cfg)
     assert (r.precision, r.recall, r.scope_acc, r.origin_acc, r.json_valid_rate) == (1, 1, 1, 1, 1)
-    assert r.cases == 2 and r.failures == [] and r.dedup_acc is None  # no dedup cases: nothing to score
+    assert r.cases == 2 and r.failures == [] and r.dedup_acc is None
 
 
 def test_invalid_json_counts_against_validity(cfg, hashing):
@@ -86,7 +86,6 @@ def test_shipped_dataset_is_well_formed():
     assert len(real) >= 10
     for kind in ("noise", "activity", "quoted", "scope", "assistant", "types", "relations"):
         assert any(kind in i for i in real), kind
-    # Expected facts never keep one-off session details: no URLs, no commit ids.
     commit_like = re.compile(r"\b(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b")
     for c in cases:
         for fact in c["expected"]:
@@ -114,11 +113,9 @@ def test_shipped_dataset_labels_are_valid():
             for r in fact.get("relations", []):
                 assert r["type"] in RELATION_TYPES, (c["id"], r)
                 src, tgt = normalize_name(r["source"]), normalize_name(r["target"])
-                # Ends name an entity of the same fact by its name, never an alias spelling.
                 assert src in fact_names and tgt in fact_names, (c["id"], r)
                 assert src != tgt, (c["id"], r)
             with_relation += bool(fact.get("relations"))
-        # No label's name is another label's alias within one case.
         for n in names:
             assert aliases.get(n, set()) <= {n}, (c["id"], n)
     assert with_relation >= 5

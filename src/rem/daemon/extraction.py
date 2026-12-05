@@ -37,15 +37,15 @@ async def _in_daemon_thread[T](fn: Callable[..., T], *args) -> T:
     def target() -> None:
         try:
             ok, value = True, fn(*args)
-        except BaseException as e:  # anything, so the awaiting future always resolves
+        except BaseException as e:
             ok, value = False, e
-            if not isinstance(e, Exception):  # e.g. SystemExit: fail the job, don't raise it in the loop
+            if not isinstance(e, Exception):
                 value = RuntimeError(f"LLM call aborted: {type(e).__name__}")
                 value.__cause__ = e
         try:
             loop.call_soon_threadsafe(deliver, ok, value)
         except RuntimeError:
-            pass  # the loop is closed: the daemon stopped and nobody wants this result
+            pass
 
     threading.Thread(target=target, name="rem-llm", daemon=True).start()
     return await fut
@@ -63,22 +63,20 @@ class ExtractionHandler:
         if cached is None:
             text = "\n".join(t.content for t in turns)
             related = await store.run(memory.related, text, job.project_id, self.settings.related_limit)
-            # The LLM call runs off the store thread so the API keeps being served meanwhile.
             extraction = await _in_daemon_thread(
                 extract, self.llm, turns, context, related, self.settings.max_candidates
             )
             confirmations: list[Confirmation] = []
-            if user_texts:  # only the user's own turn can confirm a memory an agent asked about
+            if user_texts:
                 since, until = await store.run(service.ingest_store.job_window, job.id)
                 pending = await store.run(memory.pending_confirmations, since, until, job.project_id)
-                if pending:  # a second, separate call: its output can confirm but never add a memory
+                if pending:
                     confirmations = await _in_daemon_thread(confirm_pending, self.llm, turns, context, pending)
             payload = json.dumps({
                 "candidates": [c.model_dump(mode="json") for c in extraction.candidates],
                 "confirmations": [c.model_dump(mode="json") for c in confirmations],
             })
             await store.run(db.save_extraction, job.id, extraction.model, payload)
-            # First write wins: on a race the stored row is authoritative.
             cached = await store.run(db.get_extraction, job.id)
         model, cached_json = cached
         candidates, confirmations = _load_cached(cached_json)

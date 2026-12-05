@@ -194,7 +194,7 @@ def test_stdout_only_json_lines():
         msg = json.loads(line)
         assert isinstance(msg, dict)
         assert msg["jsonrpc"] == "2.0"
-    assert "ü" in raw  # ensure_ascii=False
+    assert "ü" in raw
 
 
 def test_handle_returns_none_for_notification():

@@ -67,7 +67,7 @@ def test_backup_is_first_pre_rem_content_and_never_overwritten(path):
     ic.install(path, CMD)
     backup = path.with_name("settings.json.rem-backup")
     assert backup.read_text() == '{"model": "x"}'
-    ic.install(path, "/other/python -m rem hook claude-code")  # a real change
+    ic.install(path, "/other/python -m rem hook claude-code")
     ic.uninstall(path)
     assert backup.read_text() == '{"model": "x"}'
 
@@ -227,7 +227,6 @@ def test_cli_invalid_json_exit_1(path, tmp_path, monkeypatch, capsys):
     assert path.read_text() == "nope"
 
 
-# --- final fix wave ---------------------------------------------------------------------------
 
 def test_backup_created_with_original_mode_under_umask_022(path, monkeypatch):
     path.parent.mkdir(parents=True)
@@ -239,7 +238,7 @@ def test_backup_created_with_original_mode_under_umask_022(path, monkeypatch):
     def spy(p, flags, mode=0o777, *a, **kw):
         fd = real_open(p, flags, mode, *a, **kw)
         if str(p).endswith(".rem-backup"):
-            modes.append(stat.S_IMODE(os.fstat(fd).st_mode))  # the mode the file is born with
+            modes.append(stat.S_IMODE(os.fstat(fd).st_mode))
         return fd
 
     monkeypatch.setattr(ic.os, "open", spy)
@@ -312,7 +311,6 @@ def test_symlink_loop_is_a_clean_error(tmp_path, capsys):
     assert capsys.readouterr().err.startswith("rem: ")
 
 
-# --- MCP registration (fake run / which: the real claude CLI is never called) -------------------
 CLAUDE = "/fake/bin/claude"
 
 
@@ -431,5 +429,5 @@ def test_add_failure_reported_not_raised(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(ic.subprocess, "run", FakeRun(returncodes=(0, 1), stderr="boom"))
     monkeypatch.setattr(ic.shutil, "which", fake_which)
-    assert main(["install", "claude-code"]) == 0  # an MCP failure never changes the exit code
+    assert main(["install", "claude-code"]) == 0
     assert "could not add rem's MCP server: boom" in capsys.readouterr().out

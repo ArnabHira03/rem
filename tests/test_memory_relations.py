@@ -50,7 +50,7 @@ def test_list_relations_resolves_names_and_filters(mem):
     assert set(got) == {a.id, b.id}
     assert (got[a.id].source, got[a.id].target, got[a.id].evidence) == ("uv", "pip", 1)
     assert got[b.id].evidence == 2
-    assert got[b.id].project_name is None  # project 1 is not registered
+    assert got[b.id].project_name is None
     assert [r.id for r in mem.list_relations(scope=Scope.PROJECT, project_id=1)] == [b.id]
     assert [r.id for r in mem.list_relations(entity="PIP")] == [a.id]
     assert [r.id for r in mem.list_relations(entity="pip3")] == [a.id]
@@ -72,7 +72,6 @@ def test_relations_for_memory(mem):
     assert mem.get_relation("missing") is None
 
 
-# ---- writing relations from a job (apply_candidates) ----
 
 def rcand(text, names, rels, *, scope="global", origin="user", restates=None):
     return Candidate(
@@ -220,11 +219,10 @@ def test_user_restating_unverified_memory_adds_no_relation(mem):
         restate_min_similarity=0.0, has_user_turn=True, user_texts=["I rely on uv for Python work"],
     )
     (m2,) = mem.list()
-    assert m2.status == "verified"  # corroborated
+    assert m2.status == "verified"
     assert mem.list_relations() == []
 
 
-# ---- trust refresh and lifecycle ----
 
 REL = [("uv", "uses", "Python")]
 
@@ -368,13 +366,12 @@ def test_unlink_crash_never_leaves_relation_over_verified(mem, monkeypatch, how)
 
     with pytest.raises(RuntimeError):
         act()
-    assert verified.id in mem.get_relation(r.id).memory_ids  # nothing was written: a retry finds it
+    assert verified.id in mem.get_relation(r.id).memory_ids
     act()
     rec = mem.get_relation(r.id)
     assert rec.memory_ids == [other.id] and rec.status == Status.UNVERIFIED
 
 
-# ---- searching relations by meaning ----
 
 def embedded_relation(mem, src, type, dst, **kw):
     """insert_relation, but with the real vector of its sentence."""
@@ -413,7 +410,7 @@ def test_search_relations_other_project_needs_t_other(mem, monkeypatch, tmp_path
     pts = {r.id: ScoredPoint(r.id, 0.4, r.to_payload()) for r in (mine, theirs)}
     monkeypatch.setattr(mem.vectors, "search", lambda col, vec, limit, filters=None: list(pts.values()))
     assert [r.id for r in mem.search_relations("anything", cwd=root)] == [mine.id]
-    assert [r.id for r in mem.search_relations("anything")] == []  # no cwd: every project is "other"
+    assert [r.id for r in mem.search_relations("anything")] == []
     pts[theirs.id] = ScoredPoint(theirs.id, 0.6, theirs.to_payload())
     assert {r.id for r in mem.search_relations("anything", cwd=root)} == {mine.id, theirs.id}
 
@@ -444,12 +441,11 @@ def test_search_relations_does_not_change_memory_search(mem):
     pip = insert_entity(mem, name="pip", scope=Scope.GLOBAL, project_id=None)
     embedded_relation(mem, uv, "preferred_over", pip)
     mem.search_relations("uv pip")
-    after = [(r.record.id, r.score) for r in mem.search("uv pip")]  # scores drift by recency only
+    after = [(r.record.id, r.score) for r in mem.search("uv pip")]
     assert [i for i, _ in after] == [i for i, _ in before]
     assert [s for _, s in after] == pytest.approx([s for _, s in before], abs=1e-6)
 
 
-# ---- final-review fixes ----
 
 def test_unverifying_update_crash_never_leaves_relation_over_verified(mem, monkeypatch):
     r = one_relation(mem, origin="user")
@@ -467,7 +463,6 @@ def test_unverifying_update_crash_never_leaves_relation_over_verified(mem, monke
     monkeypatch.setattr(mem.vectors, "upsert", flaky)
     with pytest.raises(RuntimeError):
         mem.update(m.id, m.text, actor="mcp", unverify=True)
-    # the memory write never landed; the relation must not be verified on an unverified-only claim
     assert mem.get_relation(r.id).status != Status.VERIFIED or mem.get(m.id).status == Status.VERIFIED
     mem.update(m.id, m.text, actor="mcp", unverify=True)
     assert mem.get(m.id).status == Status.UNVERIFIED
@@ -496,7 +491,6 @@ def test_confirm_on_already_confirmed_memory_repairs_relation(mem):
     r = one_relation(mem)
     assert r.status == "unverified"
     (m,) = mem.list()
-    # simulate a crash after the confirm payload write, before the relation refresh
     mem.vectors.update_payload(mem.col, m.id, {"provenance": "user_confirmed", "status": "verified"})
     assert mem.get_relation(r.id).status == Status.UNVERIFIED
     mem.confirm(m.id, actor="cli")

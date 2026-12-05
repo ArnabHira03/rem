@@ -91,7 +91,7 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
                 return ToolResult(fn(args))
             except MemoryNotFound as e:
                 return ToolResult(f"No memory with id {e.memory_id}", is_error=True)
-            except (ValueError, RemError) as e:  # daemon `invalid`, bad arguments, daemon down
+            except (ValueError, RemError) as e:
                 return ToolResult(str(e), is_error=True)
         return handler
 
@@ -114,7 +114,6 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         if scope == "project" and not has_project:
             raise ValueError(f"no project detected: rem mcp is running in {cwd}, which is not in a git repository; "
                              "only the current repository's project memories can be listed")
-        # the daemon keeps only cwd's project's project memories; outside a repository there are none
         rows = get_client().list(scope, status, cwd=cwd)
         if not has_project:
             rows = [m for m in rows if m["scope"] != "project"]
@@ -125,7 +124,6 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         text = a.str("text", required=True)
         scope = a.str("scope", choices=SCOPES, default="global")
         if scope == "project" and not in_project():
-            # the server's cwd may be / or $HOME: never invent a project from it
             raise ValueError(f"project scope needs a git repository; rem mcp is running in {cwd}")
         m = get_client().add(text, scope, cwd, provenance="assistant_generated", status="unverified",
                              source="mcp", actor="mcp")
@@ -142,7 +140,6 @@ def build_tools(get_client: Callable[[], RemClient], cwd: Path) -> list[Tool]:
         a = _Args(args, {"id", "text"})
         id_ = canonical_memory_id(a.str("id", required=True))
         text = a.str("text", required=True)
-        # an agent's edit is an agent's claim: it must not keep a user-confirmed memory verified
         m = get_client().update(id_, text, actor="mcp", unverify=True)
         return "Updated (now unverified until the user confirms): " + memory_line(m)
 
@@ -235,8 +232,8 @@ def run_mcp(cfg: RemConfig) -> int:
     cwd = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     try:
         return serve(build_tools(_LazyClient(cfg), cwd), sys.stdin, sys.stdout, instructions=INSTRUCTIONS)
-    except BrokenPipeError:  # the client closed the pipe: a normal way to end
-        try:  # keep the interpreter's final stdout flush from reporting the broken pipe
+    except BrokenPipeError:
+        try:
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         except OSError:
             pass

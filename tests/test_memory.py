@@ -149,7 +149,7 @@ def test_update_unverify_downgrades_a_verified_memory(mem):
     kept = mem.update(m.id, "Prefers uv", actor="cli")
     assert kept.status == Status.VERIFIED and kept.provenance == Provenance.USER_CONFIRMED
     r = mem.update(m.id, "Prefers pip", actor="mcp", unverify=True)
-    assert r.text == "Prefers pip" and r.corroborated_by is None  # unchanged (was None)
+    assert r.text == "Prefers pip" and r.corroborated_by is None
     assert r.status == Status.UNVERIFIED and r.provenance == Provenance.ASSISTANT_GENERATED
     stored = mem.get(m.id)
     assert stored.status == Status.UNVERIFIED and stored.provenance == Provenance.ASSISTANT_GENERATED
@@ -177,11 +177,11 @@ def test_dense_only_collection_opens_with_keyword_search_off(cfg):
 
     e = HashingEmbedder(64)
     vs = InMemoryVectorStore()
-    vs.create_col(f"rem_memories__{collection_slug(e.model_id, e.dims)}", e.dims)  # M5 layout: no BM25 slot
+    vs.create_col(f"rem_memories__{collection_slug(e.model_id, e.dims)}", e.dims)
     mem = Memory(cfg, vector_store=vs, embedder=e)
     try:
         assert mem.keyword_enabled is False
-        r = add(mem, "uses tabs")  # writes still work, dense only
+        r = add(mem, "uses tabs")
         assert [h.record.id for h in mem.search("tabs")] == [r.id]
     finally:
         mem.close()

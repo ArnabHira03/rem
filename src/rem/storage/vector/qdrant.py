@@ -6,10 +6,10 @@ from qdrant_client import models as qm
 from rem.errors import StoreLockedError
 from rem.storage.vector.base import Filters, ScoredPoint, SparseVector, VectorPoint, VectorStore
 
-DENSE = "dense"  # name of the dense vector in sparse-enabled collections
-BM25 = "bm25"  # name of the sparse slot
+DENSE = "dense"
+BM25 = "bm25"
 
-SCROLL_PAGE = 1000  # points per scroll request; list_points pages until exhausted
+SCROLL_PAGE = 1000
 
 
 def _to_filter(filters: Filters | None) -> qm.Filter | None:
@@ -120,7 +120,7 @@ class QdrantVectorStore(VectorStore):
                 out.append(VectorPoint(i, None, dict(p.payload or {})))
                 continue
             dense, sparse = p.vector, None
-            if isinstance(dense, dict):  # sparse-enabled collection: named vectors
+            if isinstance(dense, dict):
                 sv = dense.get(BM25)
                 sparse = SparseVector(list(sv.indices), list(sv.values)) if sv is not None else None
                 dense = dense.get(DENSE)

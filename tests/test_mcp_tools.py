@@ -110,7 +110,7 @@ def test_confirm_memory_only_requests_confirmation(client, tmp_path):
 
 def test_confirm_memory_of_verified_memory_changes_nothing(client, tmp_path):
     tools = tools_for(client, tmp_path)
-    mid = client.add("Uses fish shell")["id"]  # user-confirmed via the CLI
+    mid = client.add("Uses fish shell")["id"]
     r = call(tools, "confirm_memory", id=mid)
     assert r.text == f"Already verified: {mid}  [global] verified  Uses fish shell"
     assert [x["event"] for x in client.history(mid)] == ["ADD"]
@@ -134,7 +134,7 @@ def test_list_memories_shows_only_the_current_repositorys_project_memories(clien
     ta, tb = tools_for(client, a), tools_for(client, b / "sub")
     added_id(call(ta, "add_memory", text="Uses tabs in repo A", scope="project"))
     added_id(call(tb, "add_memory", text="Uses nox in repo B", scope="project"))
-    client.add("Prefers uv over pip")  # global
+    client.add("Prefers uv over pip")
 
     assert _texts(ta, scope="project") == ["Uses tabs in repo A"]
     assert _texts(tb, scope="project") == ["Uses nox in repo B"]
@@ -142,9 +142,8 @@ def test_list_memories_shows_only_the_current_repositorys_project_memories(clien
     assert sorted(_texts(tb)) == ["Prefers uv over pip", "Uses nox in repo B"]
     assert _texts(ta, scope="global") == ["Prefers uv over pip"]
     assert _texts(ta, scope="project", status="verified") == []
-    # a repository rem has never stored anything for has no project memories
     assert _texts(tools_for(client, _repo(tmp_path, "repo-c")), scope="project") == []
-    assert len(client.list()) == 3  # the CLI view is unchanged
+    assert len(client.list()) == 3
 
 
 def test_list_memories_outside_a_repository_exposes_no_project_memories(client, tmp_path):
@@ -175,7 +174,7 @@ def test_update_and_delete(client, tmp_path):
 
 def test_update_of_confirmed_memory_makes_it_unverified(client, tmp_path):
     tools = tools_for(client, tmp_path)
-    mid = client.add("Prefers uv over pip")["id"]  # user-confirmed, verified
+    mid = client.add("Prefers uv over pip")["id"]
     assert client.get(mid)["status"] == "verified"
     r = call(tools, "update_memory", id=mid, text="Prefers pip")
     assert not r.is_error
@@ -183,7 +182,7 @@ def test_update_of_confirmed_memory_makes_it_unverified(client, tmp_path):
     assert m["text"] == "Prefers pip"
     assert m["status"] == "unverified" and m["provenance"] == "assistant_generated"
     assert not call(tools, "confirm_memory", id=mid).is_error
-    assert client.get(mid)["status"] == "unverified"  # only the user's own words can verify it again
+    assert client.get(mid)["status"] == "unverified"
 
 
 def test_unknown_id_is_error_result(client, tmp_path):
@@ -239,13 +238,13 @@ def test_uppercase_id_is_lowercased(client, tmp_path):
 
 def test_bad_arguments_are_error_results(client, tmp_path):
     tools = tools_for(client, tmp_path)
-    assert call(tools, "add_memory").is_error  # text missing
+    assert call(tools, "add_memory").is_error
     assert call(tools, "add_memory", text="x", scope="galaxy").is_error
     assert call(tools, "search_memory", query="x", limit=0).is_error
     assert call(tools, "search_memory", query="x", limit=True).is_error
     assert call(tools, "list_memories", limit=201).is_error
     assert call(tools, "confirm_memory", id=3).is_error
-    r = call(tools, "add_memory", text="   ")  # daemon `invalid` -> ValueError message
+    r = call(tools, "add_memory", text="   ")
     assert r.is_error and r.text
     assert client.list() == []
 
@@ -321,9 +320,9 @@ def test_run_mcp_client_cache_retries_after_daemon_unavailable(monkeypatch):
     assert lm.handler({}).text == "cannot start"
     assert lm.handler({}).text == "No memories found."
     assert lm.handler({}).text == "No memories found."
-    assert made == ["err", results[0]]  # cached after the first success
+    assert made == ["err", results[0]]
 
-    results[0].fail = True  # the daemon went away: the cache is cleared, the next call reconnects
+    results[0].fail = True
     assert lm.handler({}).is_error
     results[0].fail = False
     assert lm.handler({}).text == "No memories found."
@@ -377,7 +376,7 @@ def test_rem_mcp_sigint_exits_quietly(daemon_env):
     proc = _spawn_mcp(daemon_env, stdout=subprocess.PIPE)
     proc.stdin.write(b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n')
     proc.stdin.flush()
-    assert json.loads(proc.stdout.readline())["result"] == {}  # serving, imports done
+    assert json.loads(proc.stdout.readline())["result"] == {}
     proc.send_signal(signal.SIGINT)
     assert proc.wait(timeout=10) == 0
     assert b"Traceback" not in proc.stderr.read()
@@ -390,7 +389,7 @@ def test_rem_mcp_closed_stdout_exits_quietly(daemon_env):
     r, w = os.pipe()
     proc = _spawn_mcp(daemon_env, stdout=w)
     os.close(w)
-    os.close(r)  # the client went away: every write is a broken pipe
+    os.close(r)
     try:
         proc.stdin.write(b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n' * 50)
         proc.stdin.close()

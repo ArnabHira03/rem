@@ -126,7 +126,7 @@ def test_sigterm_exits_promptly_with_llm_call_in_flight(daemon_env):
             assert time.time() < deadline
             time.sleep(0.05)
         p.send_signal(signal.SIGTERM)
-        assert p.wait(10) == 0  # grace is lease/2 = 1s; the stuck call must not hold process exit
+        assert p.wait(10) == 0
         assert InstanceLock.holder_pid(daemon_env.lock) is None
     finally:
         if p.poll() is None:
@@ -173,7 +173,7 @@ def drain(data_dir, ingest, failures=None):
     if MODE == "raise":
         raise OSError("disk gone")
     n = real_drain(data_dir, ingest, failures)
-    if len(calls) == 1:  # a hook spools while we are still starting up
+    if len(calls) == 1:
         write_spool(data_dir, {"source": "claude-code", "session_id": "late", "cwd": None,
                                "turns": [{"role": "user", "content": "late turn"}], "enqueue": True})
     return n
@@ -246,7 +246,7 @@ def test_spool_file_written_while_serving_is_drained_without_restart(daemon_env)
     try:
         pid = wait_for_socket(daemon_env.sock)
         c = uds_client(daemon_env.sock)
-        time.sleep(0.5)  # well past the first drain: only the periodic one can pick this up
+        time.sleep(0.5)
         assert c.get("/status").json()["jobs"]["pending"] == 0
         write_spool(daemon_env.root, {"source": "claude-code", "session_id": "timeout", "cwd": None,
                                       "turns": [{"role": "user", "content": "spooled after a timeout"}],
@@ -256,7 +256,7 @@ def test_spool_file_written_while_serving_is_drained_without_restart(daemon_env)
             time.sleep(0.05)
         assert c.get("/status").json()["jobs"]["pending"] == 1
         assert list((daemon_env.root / "spool").glob("*.json")) == []
-        assert c.get("/status").json()["pid"] == pid  # same daemon, no restart
+        assert c.get("/status").json()["pid"] == pid
     finally:
         p.terminate()
         assert p.wait(10) == 0

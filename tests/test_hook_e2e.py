@@ -57,23 +57,19 @@ def test_hook_flow_across_processes(daemon_env, tmp_path):
         work = tmp_path / "work"
         work.mkdir()
 
-        # UserPromptSubmit then Stop: capture hooks print nothing, one pending job holds user then assistant
         assert run_hook(env, payload("UserPromptSubmit", work, prompt_id="p1", prompt=PROMPT)) == ""
-        assert query(env, "SELECT COUNT(*) FROM jobs") == [(0,)]  # the prompt turn is held, no job yet
+        assert query(env, "SELECT COUNT(*) FROM jobs") == [(0,)]
         assert run_hook(env, payload("Stop", work, prompt_id="p1", stop_hook_active=False,
                                      last_assistant_message=REPLY)) == ""
         jobs = query(env, "SELECT id, status FROM jobs")
         assert len(jobs) == 1 and jobs[0][1] == "pending"
-        # messages are bound to a job only when the worker claims it; until then the pending job owns the unclaimed ones
         msgs = query(env, "SELECT message_id, role, content FROM messages WHERE job_id IS NULL ORDER BY id")
         reply_id = "cc:p1:assistant:" + hashlib.sha256(REPLY.encode()).hexdigest()[:12]
         assert msgs == [("cc:p1:user", "user", PROMPT), (reply_id, "assistant", REPLY)]
         assert query(env, "SELECT COUNT(*) FROM messages") == [(2,)]
 
-        # SessionEnd with nothing held is harmless
         assert run_hook(env, payload("SessionEnd", work, reason="other")) == ""
 
-        # SessionStart prints the context of verified memories
         RemClient(env.sock).add("Prefers tabs over spaces")
         out = run_hook(env, payload("SessionStart", work, source="startup"))
         assert out == "Facts rem remembers from earlier sessions (verified):\nAbout the user:\n- Prefers tabs over spaces"
@@ -88,7 +84,6 @@ def test_spooled_when_daemon_down_then_drained(daemon_env, tmp_path):
     work.mkdir()
     spool = env.root / "spool"
 
-    # A fresh start stamp makes the hook back off, so it spools without spawning a daemon.
     stamp = env.root / "daemon-start.stamp"
     stamp.touch()
     before = stamp.stat().st_mtime_ns
@@ -98,7 +93,7 @@ def test_spooled_when_daemon_down_then_drained(daemon_env, tmp_path):
     body = json.loads(files[0].read_text())
     assert body["source"] == "claude-code" and body["session_id"] == "sess-e2e"
     assert [t["content"] for t in body["turns"]] == ["remember the spool"]
-    assert stamp.stat().st_mtime_ns == before  # no daemon was spawned
+    assert stamp.stat().st_mtime_ns == before
     assert not env.sock.exists()
 
     proc = spawn_daemon(env)

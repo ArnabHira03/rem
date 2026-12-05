@@ -58,7 +58,6 @@ class IngestStore:
         self.settings = settings
         self.clock = clock
 
-    # ---- ingest -------------------------------------------------------------
 
     def ingest(self, source: str, session_id: str, cwd: Path | None, turns: list[Turn],
                enqueue: bool = True, project: ProjectInfo | None = None) -> IngestResult:
@@ -93,12 +92,7 @@ class IngestStore:
                 accepted += cur.rowcount
 
             job_id = None
-            # enqueue=False holds the turns (no job). enqueue=True also flushes held turns: with
-            # nothing new accepted, a job is still created if the session has unjobbed messages
-            # and no waiting job to take them (a duplicate ingest never extends the debounce).
             if enqueue:
-                # Only a job that has never been claimed may take new turns: a claimed job's
-                # inputs are fixed so that a retry or replay sees exactly the same messages.
                 row = self.conn.execute(
                     "SELECT j.id FROM jobs j WHERE j.session_pk = ? AND j.status = 'pending' "
                     "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.job_id = j.id)",
@@ -142,14 +136,12 @@ class IngestStore:
         prev = self.conn.execute(
             "SELECT MAX(COALESCE(enqueued_at, created_at)) FROM jobs WHERE session_pk = ? AND id < ?", (row[0], job_id)
         ).fetchone()[0]
-        # first_seen is the session's first ingest, the user's opening prompt: nothing before it counts
         return (prev or row[2], row[1])
 
     def session_project(self, session_pk: int) -> int | None:
         row = self.conn.execute("SELECT project_id FROM sessions WHERE id = ?", (session_pk,)).fetchone()
         return row[0] if row else None
 
-    # ---- queue --------------------------------------------------------------
 
     def claim(self) -> Job | None:
         now = self.clock()
@@ -182,7 +174,7 @@ class IngestStore:
             first_claim = not self.conn.execute(
                 "SELECT 1 FROM messages WHERE job_id = ? LIMIT 1", (job_id,)
             ).fetchone()
-            if first_claim:  # later claims (retry, release, crash) keep the messages it was first given
+            if first_claim:
                 self.conn.execute(
                     "UPDATE messages SET job_id = ? WHERE job_id IS NULL AND session_pk = "
                     "(SELECT session_pk FROM jobs WHERE id = ?)",
@@ -235,8 +227,6 @@ class IngestStore:
         ).fetchall()
         return [Turn(*r) for r in rows]
 
-    # The join on session_pk lets SQLite use messages_job (session_pk, job_id): a job's messages are
-    # always in its own session, so this is messages_for for many jobs without scanning messages.
     _MESSAGES_FOR_JOBS_SQL = (
         "SELECT j.id AS job_id, m.role, m.content, m.message_id, m.ts FROM jobs j "
         "JOIN messages m ON m.session_pk = j.session_pk AND m.job_id = j.id "
@@ -247,7 +237,7 @@ class IngestStore:
         """messages_for for each job id (read-only), in one query per 500 ids."""
         out: dict[int, list[Turn]] = {j: [] for j in job_ids}
         ids = list(out)
-        for i in range(0, len(ids), 500):  # stay under SQLite's variable limit
+        for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             sql = self._MESSAGES_FOR_JOBS_SQL.format(marks=",".join("?" * len(chunk)))
             for r in self.conn.execute(sql, chunk):

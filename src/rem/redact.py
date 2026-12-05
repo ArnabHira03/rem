@@ -11,18 +11,14 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("jwt", re.compile(r"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")),
 ]
-# NAME=value lines whose name looks secret: keep the name, mask the value.
 _ASSIGNMENT = re.compile(
     r"(?im)^([ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*[ \t]*[=:][ \t]*)\S+"
 )
 
 
 _SECRET_NAME = r"[A-Za-z0-9_-]*(?:api[_-]?key|token|secret|password|passwd)[A-Za-z0-9_-]*"
-# Authorization: Bearer <token> (keeps the scheme)
 _BEARER = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{16,}")
-# "api_key": "value" / api_key: 'value' (keeps name and quotes)
 _QUOTED = re.compile(rf"""(?i)(["']?{_SECRET_NAME}["']?[ \t]*[:=][ \t]*["'])([^"'\n]{{4,}})(["'])""")
-# password=value in the middle of a line (keeps the name)
 _INLINE = re.compile(rf"(?i)(\b{_SECRET_NAME}=)([^\s&\"',;]{{4,}})")
 
 

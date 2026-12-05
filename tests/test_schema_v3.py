@@ -24,7 +24,7 @@ def test_v2_db_migrates_to_v4_and_keeps_rows(tmp_path):
     _make_v2(p)
     db = RemDB(p)
     assert db.get_meta("schema_version") == "4"
-    assert db.conn.execute("SELECT enqueued_at FROM jobs").fetchone()[0] == "t"  # v4 backfills from created_at
+    assert db.conn.execute("SELECT enqueued_at FROM jobs").fetchone()[0] == "t"
     assert len(db.get_history("m1")) == 1
     assert db.conn.execute("SELECT count(*) FROM jobs").fetchone()[0] == 1
     assert db.conn.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1

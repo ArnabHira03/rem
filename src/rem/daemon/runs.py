@@ -7,11 +7,10 @@ from rem.models import Scope
 from rem.review import RunRows, parse_extraction, review_run, run_summary
 from rem.storage.queue import IngestStore, Turn
 
-SCAN_CAP = 2000  # most jobs one flagged-only listing looks at
-SCAN_BATCH = 100  # jobs a flagged-only listing reviews per batch (one turn query each)
+SCAN_CAP = 2000
+SCAN_BATCH = 100
 STATUS_GROUPS = {"done": ("done",), "failed": ("failed",), "pending": ("pending", "processing")}
 
-# {(scope, project_id): {memory_id: [relation ids]}}, built once per list_runs / get_run call
 _RelationCache = dict[tuple[str, int | None], dict[str, list[str]]]
 
 
@@ -44,7 +43,6 @@ def gather(memory: Memory, ingest: IngestStore, job_id: int, *, history: list[di
             "scope": str(rec.scope), "project_id": rec.project_id,
         }
 
-    # relations of every memory this run added and that still exists (review credits ADD rows to facts)
     by_memory: dict[str, list[str]] = {}
     for h in history:
         now = memories_now.get(h["target_id"])
@@ -73,7 +71,6 @@ def list_runs(memory: Memory, ingest: IngestStore, *, project_id: int | None, st
     relations: _RelationCache = {}
 
     def summaries(ids: list[int]) -> list[dict]:
-        # one history query and one turn query per batch; a summary needs no context turns
         history = memory.db.history_for_jobs([f"job:{i}" for i in ids])
         turns = ingest.messages_for_jobs(ids)
         return [run_summary(gather(

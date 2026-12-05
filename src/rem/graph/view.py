@@ -33,12 +33,10 @@ def build_view(snapshot: dict, *, project: int | Literal["all"], scopes: Collect
         pid = record.get("project_id")
         return project_names.get(pid) if pid is not None else None
 
-    # 1. filter each kind independently, before any grouping
     entities = {e["id"]: e for e in snapshot.get("entities", []) if _keep(e, project, scope_set)}
     relations = [r for r in snapshot.get("relations", []) if _keep(r, project, scope_set)]
     memories = {m["id"]: m for m in snapshot.get("memories", []) if _keep(m, project, scope_set)}
 
-    # 2. group kept entities by normalized name only
     groups: dict[str, list[dict]] = {}
     for e in entities.values():
         groups.setdefault(_node_id(e), []).append(e)
@@ -47,7 +45,6 @@ def build_view(snapshot: dict, *, project: int | Literal["all"], scopes: Collect
     member_mems: dict[str, dict[str, dict]] = {eid: {} for eid in entities}
     edges: list[dict] = []
 
-    # 3. relations: both ends must be kept entities; edge only when the ends land on different nodes
     for r in relations:
         src, dst = entities.get(r["source_entity_id"]), entities.get(r["target_entity_id"])
         if src is None or dst is None:
@@ -68,7 +65,6 @@ def build_view(snapshot: dict, *, project: int | Literal["all"], scopes: Collect
                 "project_name": pname(r),
             })
 
-    # 4. links (M, E): both kept, and stored on either side
     links: set[tuple[str, str]] = set()
     for m in memories.values():
         for eid in m.get("entity_ids", []):
@@ -82,7 +78,6 @@ def build_view(snapshot: dict, *, project: int | Literal["all"], scopes: Collect
     def mem_entry(m: dict) -> dict:
         return {"id": m["id"], "text": m["text"], "status": m["status"], "provenance": m["provenance"],
                 "scope": m["scope"], "project_id": m.get("project_id"),
-                # prefer the memory's own stored project name
                 "project_name": m.get("project_name") or pname(m), "job_id": m.get("job_id")}
 
     mem_nodes: dict[str, set[str]] = {mid: set() for mid in memories}
@@ -124,7 +119,6 @@ def build_view(snapshot: dict, *, project: int | Literal["all"], scopes: Collect
             "id": f"mem:{mid}", "kind": "memory", "label": m["text"][:80], "text": m["text"],
             "verified": m["status"] == "verified", "status": m["status"], "provenance": m["provenance"],
             "scope": m["scope"], "project_id": m.get("project_id"),
-            # prefer the memory's own stored project name
             "project_name": m.get("project_name") or pname(m), "job_id": m.get("job_id"),
             "entity_nodes": sorted(mem_nodes[mid]),
         })

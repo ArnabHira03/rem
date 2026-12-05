@@ -26,7 +26,7 @@ def test_graph_snapshot_returns_stored_records_verbatim(mem):
     for m in snap["memories"]:
         assert set(m) == set(MEMORY_GRAPH_FIELDS)
         assert m == {k: stored[m["id"]][k] for k in MEMORY_GRAPH_FIELDS}
-        assert m["job_id"] == "job:1"  # the graph links a memory to the run that extracted it
+        assert m["job_id"] == "job:1"
 
 
 def test_graph_snapshot_lists_projects_and_current_project(mem, tmp_path):
@@ -83,6 +83,5 @@ def test_graph_snapshot_tolerates_payloads_missing_model_defaults(mem):
     assert m["agent_claim"] is False and set(m) == set(MEMORY_GRAPH_FIELDS)
     [e] = snap["entities"]
     assert e["aliases"] == []
-    # read-only: the stored payloads are not rewritten
     assert "agent_claim" not in _scroll(mem, mem.col)[0]
     assert "aliases" not in _scroll(mem, mem.entity_col)[0]

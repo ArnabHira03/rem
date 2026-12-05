@@ -8,7 +8,7 @@ from rem.llm.base import LLM
 from rem.llm.factory import api_key, resolved_base_url
 
 OPENAI_DEFAULT_URL = "https://api.openai.com/v1"
-MAX_ERROR_DETAIL = 200  # chars of the provider's error body kept in the message
+MAX_ERROR_DETAIL = 200
 
 
 class OpenAICompatLLM(LLM):
@@ -41,10 +41,10 @@ class OpenAICompatLLM(LLM):
             },
         }
         if self.cfg.think is False:
-            body["reasoning_effort"] = "none"  # Ollama's OpenAI endpoint ignores `think`; this turns thinking off
+            body["reasoning_effort"] = "none"
         try:
             resp = self.client.post("chat/completions", json=body)
-        except Exception as e:  # httpx errors and anything else on the request path
+        except Exception as e:
             raise LLMError(f"{self.cfg.provider} request failed: {e}") from e
         if resp.status_code != 200:
             detail = " ".join(resp.text.split())[:MAX_ERROR_DETAIL]
