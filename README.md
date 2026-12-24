@@ -1,4 +1,3 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ArnabHira03/ArnabHira03/river/rem-banner-dark.svg"><img src="https://raw.githubusercontent.com/ArnabHira03/ArnabHira03/river/rem-banner-light.svg" width="100%" alt="rem"></picture></p>
 
 **A local-first memory for your AI assistants.**
 
