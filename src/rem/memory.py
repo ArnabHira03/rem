@@ -352,22 +352,22 @@ class Memory:
         sections.append(("This machine:", [r for r in verified if r.scope == Scope.SYSTEM]))
         sections.append(("About the user:", [r for r in verified if r.scope == Scope.GLOBAL]))
 
-        lines, used, count, full = [CONTEXT_HEADER], len(CONTEXT_HEADER), 0, False
+        lines, used, count = [CONTEXT_HEADER], len(CONTEXT_HEADER), 0
         for title, recs in sections:
             pending = len(title) + 1
             for r in sorted(recs, key=lambda r: r.updated_at, reverse=True):
-                if full:
-                    break
                 line = "- " + " ".join(r.text.split())
                 cost = len(line) + 1 + pending
                 if used + cost > max_chars:
-                    full = True
-                    break
+                    # This fact alone is too long for the space left; later (possibly shorter)
+                    # facts in this or a later section may still fit.
+                    continue
                 if pending:
                     lines.append(title)
+                    used += pending
                     pending = 0
                 lines.append(line)
-                used += cost
+                used += len(line) + 1
                 count += 1
         if count == 0:
             return ContextResult("", 0)

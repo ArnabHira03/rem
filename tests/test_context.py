@@ -108,3 +108,38 @@ def test_cap_never_leaves_a_dangling_title(mem):
         assert len(r.text) <= cap
         if r.text:
             assert r.text.splitlines()[-1].startswith("- ")
+
+
+def test_oversized_fact_does_not_hide_older_short_facts(mem):
+    for text in ("short one", "short two", "short three"):
+        add(mem, text)
+    add(mem, "long " + "x" * 2000)
+    r = mem.context(None, 1600)
+    assert r.count == 3
+    assert len(r.text) <= 1600
+    lines = r.text.splitlines()
+    for text in ("short one", "short two", "short three"):
+        assert f"- {text}" in lines
+    assert not any("xxxx" in line for line in lines)
+
+
+def test_oversized_project_fact_does_not_block_later_sections(mem, tmp_path):
+    p = repo(tmp_path, "proj")
+    add(mem, "long project fact " + "x" * 2000, scope=Scope.PROJECT, cwd=p)
+    add(mem, "Runs Fedora", scope=Scope.SYSTEM)
+    add(mem, "Prefers uv", scope=Scope.GLOBAL)
+    r = mem.context(p, 1600)
+    assert r == ContextResult(f"{HEADER}\nThis machine:\n- Runs Fedora\nAbout the user:\n- Prefers uv", 2)
+    assert len(r.text) <= 1600
+
+
+def test_a_skipped_fact_does_not_stop_older_shorter_ones(mem):
+    add(mem, "tiny")
+    add(mem, "x" * 2000)
+    recent = "recent " + "a" * 40
+    add(mem, recent)
+    title = "About the user:"
+    cap = len(HEADER) + 1 + len(title) + 1 + len(f"- {recent}") + 1 + len("- tiny")
+    r = mem.context(None, cap)
+    assert r == ContextResult(f"{HEADER}\n{title}\n- {recent}\n- tiny", 2)
+    assert len(r.text) <= cap
